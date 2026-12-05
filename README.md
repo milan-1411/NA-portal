@@ -35,6 +35,8 @@ For real data: run `python manage.py seed_demo --sectors-only` (or add sectors i
 event in **Setup**, add tables, then import investors and startups from **Investors → Import** and
 **Startups → Import** (CSV or .xlsx; a blank template can be downloaded from each import page).
 
+**Hosting on Railway:** see [RAILWAY.md](RAILWAY.md).
+
 Run the tests (they need PostgreSQL, because they exercise row locks and partial unique constraints):
 
 ```bash
@@ -144,4 +146,3 @@ default, the simplest option was used. All of these can be changed.
 **Not built yet (ask if you want them):** offline mode, email/SMS notifications, per-investor
 reports beyond the sessions CSV, login rate limiting, and two-factor login for admins. The brief
 stopped partway through Part 10, so any further security requirements are not included.
-"# NA-portal" 

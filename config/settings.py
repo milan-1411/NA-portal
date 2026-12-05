@@ -17,10 +17,22 @@ def env_bool(name, default=False):
     return env(name, str(default)).lower() in ("1", "true", "yes", "on")
 
 
+# Railway sets these on every deploy; when present we default to production behaviour.
+ON_RAILWAY = bool(env("RAILWAY_ENVIRONMENT_ID") or env("RAILWAY_PROJECT_ID"))
+
+DEBUG = env_bool("DJANGO_DEBUG", not ON_RAILWAY)
 SECRET_KEY = env("DJANGO_SECRET_KEY", "dev-only-insecure-key-change-me")
-DEBUG = env_bool("DJANGO_DEBUG", True)
+if not DEBUG and SECRET_KEY == "dev-only-insecure-key-change-me" and not env("DJANGO_BUILD_STEP"):
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured("Set DJANGO_SECRET_KEY to a long random string before running with DEBUG off.")
 ALLOWED_HOSTS = [h.strip() for h in env("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h.strip()]
 CSRF_TRUSTED_ORIGINS = [o.strip() for o in env("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()]
+# Railway gives each service a public domain such as arena-production.up.railway.app.
+_railway_domain = env("RAILWAY_PUBLIC_DOMAIN", "").strip()
+if _railway_domain:
+    ALLOWED_HOSTS.append(_railway_domain)
+    CSRF_TRUSTED_ORIGINS.append(f"https://{_railway_domain}")
 
 INSTALLED_APPS = [
     "daphne",
@@ -70,7 +82,12 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
-if env_bool("USE_SQLITE", False):
+DATABASE_URL = env("DATABASE_URL", "")
+if DATABASE_URL and not env_bool("USE_SQLITE", False):
+    import dj_database_url
+
+    DATABASES = {"default": dj_database_url.parse(DATABASE_URL, conn_max_age=60, conn_health_checks=True)}
+elif env_bool("USE_SQLITE", False):
     DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}}
 else:
     DATABASES = {

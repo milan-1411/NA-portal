@@ -34,6 +34,7 @@ class Command(BaseCommand):
         parser.add_argument("--startups", type=int, default=600)
         parser.add_argument("--investors", type=int, default=160)
         parser.add_argument("--tables", type=int, default=40)
+        parser.add_argument("--password", default=None, help="Password for new demo logins (default arena-demo-123).")
 
     @transaction.atomic
     def handle(self, *args, **o):
@@ -83,9 +84,10 @@ class Command(BaseCommand):
         for username, role, fn, ln in accounts:
             u, created = User.objects.get_or_create(username=username, defaults={"role": role, "first_name": fn, "last_name": ln})
             if created:
-                u.set_password("arena-demo-123")
+                u.set_password(o.get("password") or "arena-demo-123")
                 if role == "admin":
                     u.is_staff = u.is_superuser = True
                 u.save()
         self.stdout.write(self.style.SUCCESS(
-            "Demo ready. Logins (password arena-demo-123): admin, desk, org1…org10. Change these before real use."))
+            "Demo ready. Logins: admin, desk, org1…org10"
+            + ("." if o.get("password") else " (password arena-demo-123). Change these before real use.")))

@@ -7,3 +7,4 @@ psycopg[binary]>=3.2
 openpyxl>=3.1
 segno>=1.6
 whitenoise>=6.7
+dj-database-url>=2.2
