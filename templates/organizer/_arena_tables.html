@@ -1,0 +1,68 @@
+{% if not states %}
+  <div class="alert alert-light border text-center py-5">
+    <div class="fs-5">You have no tables yet for this slot.</div>
+    <div class="text-muted">Type your table numbers above (for example 7, 8, 10) and press Add.</div>
+  </div>
+{% endif %}
+<div class="row g-3">
+{% for st in states %}
+  <div class="col-12 col-md-6 col-xxl-4">
+    <div class="card table-card status-{{ st.status }} h-100">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span class="table-no">Table {{ st.table.number }}</span>
+        <span>
+          <span class="badge status-badge">{{ st.status_label }}</span>
+          <form method="post" action="{% url 'org_remove_table' st.table.pk %}" class="d-inline" data-confirm="Remove Table {{ st.table.number }} from your list?">{% csrf_token %}
+            <button class="btn btn-sm btn-link text-muted p-0 ms-2" title="Remove from my tables">✕</button></form>
+        </span>
+      </div>
+      <div class="card-body">
+        {% if st.investor %}
+          <div class="fw-semibold fs-5">{{ st.investor.full_name }}</div>
+          <div class="text-muted">{{ st.investor.designation }}{% if st.investor.organization %}, {{ st.investor.organization }}{% endif %}</div>
+          <div class="mt-1">{% for p in st.preferences %}<span class="badge pref-badge">{{ forloop.counter }}. {{ p.name }}</span> {% endfor %}</div>
+        {% else %}
+          <div class="text-muted">No investor checked in yet. The investor scans the table's QR code.</div>
+        {% endif %}
+        <hr>
+        {% if st.session %}
+          {% with s=st.session %}
+          <div class="d-flex justify-content-between align-items-center">
+            <div>
+              <div class="fw-semibold fs-5">{{ s.startup.name }}</div>
+              <div class="text-muted">{{ s.startup.sector }} · <strong>Round {{ s.round_number }}</strong> · in progress</div>
+            </div>
+            <div class="timer-big">{% include "partials/timer.html" %}</div>
+          </div>
+          <div class="d-grid gap-2 mt-3">
+            <form method="post" action="{% url 'org_end_session' s.pk %}" data-confirm="End the session with {{ s.startup.name }}? This counts Round {{ s.round_number }}{% if s.round_number == 1 %} and sends it back to the waiting list{% else %} and marks it Completed{% endif %}.">{% csrf_token %}
+              <button class="btn btn-danger btn-lg w-100">End session · count Round {{ s.round_number }}</button>
+            </form>
+            <div class="d-flex gap-2">
+              <form method="post" action="{% url 'org_extend_session' s.pk %}" class="flex-fill">{% csrf_token %}
+                <button class="btn btn-outline-primary w-100">+{{ extension }} min</button></form>
+              <form method="post" action="{% url 'org_cancel_session' s.pk %}" class="flex-fill" data-confirm="Cancel this session without counting a round? Use this for a no-show or wrong startup.">{% csrf_token %}
+                <input type="hidden" name="reason" value="Cancelled by organizer">
+                <button class="btn btn-outline-secondary w-100">Cancel (not counted)</button></form>
+            </div>
+          </div>
+          {% endwith %}
+        {% elif st.investor %}
+          <form method="post" action="{% url 'org_start_session' %}">{% csrf_token %}
+            <input type="hidden" name="table_id" value="{{ st.table.pk }}">
+            <label class="form-label small text-muted mb-1">Startup arriving at this table</label>
+            <div class="input-group input-group-lg">
+              <input name="startup" list="startup-options" class="form-control" placeholder="Search name or registration ID" required autocomplete="off">
+              <button class="btn btn-success">Start</button>
+            </div>
+            <a class="small" href="{% url 'org_finding' %}?table={{ st.table.number }}">Find startups for this investor →</a>
+          </form>
+        {% endif %}
+        {% if st.reasons %}<ul class="small text-danger mb-0 mt-2 ps-3">{% for r in st.reasons %}<li>{{ r }}</li>{% endfor %}</ul>{% endif %}
+        <form method="post" action="{% url 'org_flag_table' st.table.pk %}" class="mt-2 text-end">{% csrf_token %}
+          <button class="btn btn-sm btn-link text-warning p-0">Flag for admin attention</button></form>
+      </div>
+    </div>
+  </div>
+{% endfor %}
+</div>

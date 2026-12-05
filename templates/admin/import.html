@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% block title %}Import {{ kind }}{% endblock %}
+{% block content %}
+<h1 class="h3">Import {{ kind }}</h1>
+<div class="row g-4">
+<div class="col-lg-6">
+  <form method="post" enctype="multipart/form-data" class="card card-body">{% csrf_token %}
+    <label class="form-label">CSV or Excel (.xlsx) file</label>{{ form.file }}
+    <div class="form-check mt-3">{{ form.skip_invalid }} <label class="form-check-label" for="id_skip_invalid">{{ form.skip_invalid.label }}</label></div>
+    <button class="btn btn-primary mt-3">Validate &amp; import</button>
+    <div class="form-text mt-2">Existing records are updated, not duplicated: {% if kind == 'startups' %}matched by registration ID{% else %}matched by email, otherwise by name + organization{% endif %}. If any row has a problem, nothing is imported unless you tick the box.</div>
+  </form>
+  {% if result and result.errors %}
+  <div class="card mt-3 border-danger"><div class="card-body">
+    <h2 class="h6 text-danger">{{ result.errors|length }} row(s) with problems</h2>
+    <ul class="small mb-0">{% for row, msg in result.errors %}<li>Row {{ row }}: {{ msg }}</li>{% endfor %}</ul>
+  </div></div>
+  {% endif %}
+</div>
+<div class="col-lg-6">
+  <div class="card card-body">
+    <h2 class="h6">Recognised columns</h2>
+    <p class="small text-muted">Header names are matched case-insensitively. Any other columns are kept as extra details.</p>
+    <ul class="small">{% for key, aliases in columns.items %}<li><strong>{{ key }}</strong>: {{ aliases|join:", " }}</li>{% endfor %}</ul>
+    <h2 class="h6">Valid sectors</h2>
+    <div>{% for s in sectors %}<span class="badge pref-badge">{{ s.name }}</span> {% empty %}<span class="text-danger small">No sectors yet. Add them in Setup first.</span>{% endfor %}</div>
+    <a class="btn btn-sm btn-outline-dark mt-3" href="{% url 'admin_import_template' kind %}">Download a blank template</a>
+  </div>
+</div>
+</div>
+{% endblock %}

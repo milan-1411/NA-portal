@@ -1,0 +1,74 @@
+{% extends "base.html" %}{% block title %}{{ startup.name|default:"Add startup" }}{% endblock %}
+{% block content %}
+<a href="{% url 'admin_startups' %}" class="small">← Startups</a>
+{% if startup %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div><h1 class="h3 mb-0">{{ startup.name }}</h1>
+  <div class="text-muted">{{ startup.registration_id }} · {{ startup.sector }} · <strong>{{ startup.rounds_completed }}</strong> of 2 rounds · {{ startup.get_status_display }} · now: {{ display_status }}</div></div>
+  {% if not entry and startup.status == 'active' and arena_slot %}
+  <form method="post" action="{% url 'admin_startup_action' startup.pk %}">{% csrf_token %}<input type="hidden" name="op" value="checkin"><button class="btn btn-success">Check in for {{ arena_slot.label }}</button></form>
+  {% endif %}
+</div>
+{% else %}<h1 class="h3 mb-3">Add startup</h1>{% endif %}
+<div class="row g-3">
+  <div class="col-lg-5">
+    <form method="post" class="card card-body">{% csrf_token %}
+      <h2 class="h6">Details</h2>
+      {% for f in form %}<div class="mb-2"><label class="form-label small mb-0">{{ f.label }}</label>{{ f }}{% for e in f.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>{% endfor %}
+      <button class="btn btn-primary mt-2">Save</button>
+    </form>
+  </div>
+  {% if startup %}
+  <div class="col-lg-7">
+    <div class="card card-body mb-3">
+      <h2 class="h6">Admin corrections</h2>
+      <form method="post" action="{% url 'admin_startup_action' startup.pk %}" class="row g-2 mb-3" data-confirm="Change the round count? Lowering it voids later completed sessions.">{% csrf_token %}
+        <input type="hidden" name="op" value="rounds">
+        <div class="col-4"><select name="rounds" class="form-select">{% for r in "012" %}<option value="{{ r }}" {% if startup.rounds_completed|stringformat:'s' == r %}selected{% endif %}>{{ r }} rounds</option>{% endfor %}</select></div>
+        <div class="col-5"><input name="reason" class="form-control" placeholder="Reason" required></div>
+        <div class="col-3"><button class="btn btn-outline-danger w-100">Set rounds</button></div>
+      </form>
+      <form method="post" action="{% url 'admin_startup_action' startup.pk %}" class="row g-2">{% csrf_token %}
+        <div class="col-6"><input name="reason" class="form-control" placeholder="Reason (optional)"></div>
+        <div class="col-6 d-flex gap-1">
+          {% if startup.status == 'active' %}
+            <button name="op" value="exited" class="btn btn-outline-dark flex-fill" onclick="return confirm('Mark as exited?')">Mark exited</button>
+            <button name="op" value="removed" class="btn btn-outline-danger flex-fill" onclick="return confirm('Remove this startup?')">Remove</button>
+          {% else %}
+            <button name="op" value="restore" class="btn btn-outline-success flex-fill">Restore</button>
+          {% endif %}
+        </div>
+      </form>
+    </div>
+    <div class="card card-body mb-3">
+      <h2 class="h6">Mentorship history</h2>
+      <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+        <thead><tr><th>Round</th><th>Investor</th><th>Table</th><th>Slot</th><th>Time</th><th>Organizer</th><th>Status</th></tr></thead>
+        <tbody>
+        {% for s in sessions %}
+          <tr><td>{{ s.round_number }}</td><td>{{ s.investor.full_name }}</td><td>{{ s.table.number }}</td><td class="small">{{ s.slot.label }}</td>
+          <td class="small">{{ s.started_at|time:"H:i" }}–{{ s.ended_at|time:"H:i"|default:"…" }} ({{ s.duration_display }})</td><td class="small">{{ s.started_by|default:"" }}</td>
+          <td>
+            {% if s.status == 'active' %}<span class="badge session-active">In progress</span>
+            {% else %}
+            <form method="post" action="{% url 'admin_startup_action' startup.pk %}" class="d-flex gap-1">{% csrf_token %}
+              <input type="hidden" name="op" value="session_status"><input type="hidden" name="session_id" value="{{ s.pk }}">
+              <select name="status" class="form-select form-select-sm">{% for v, l in session_statuses %}<option value="{{ v }}" {% if v == s.status %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+              <button class="btn btn-sm btn-outline-secondary">Fix</button></form>
+            {% endif %}
+          </td></tr>
+        {% empty %}<tr><td colspan="7" class="text-muted">No sessions yet.</td></tr>{% endfor %}
+        </tbody></table></div>
+    </div>
+    <div class="card card-body mb-3">
+      <h2 class="h6">Slot check-ins</h2>
+      {% for c in checkins %}<div class="small">{{ c.slot.label }}: checked in {{ c.checked_in_at|date:"d M H:i" }} · {{ c.get_queue_status_display }}</div>{% empty %}<div class="small text-muted">Not checked in to any slot.</div>{% endfor %}
+    </div>
+    <div class="card card-body">
+      <h2 class="h6">Activity</h2>
+      {% for l in log %}<div class="small"><span class="text-muted">{{ l.created_at|date:"d M H:i" }}</span> {{ l.message }} <span class="text-muted">· {{ l.actor|default:"system" }}</span></div>{% empty %}<div class="small text-muted">Nothing yet.</div>{% endfor %}
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

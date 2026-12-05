@@ -1,0 +1,4 @@
+{# A panel that loads from the server and reloads on live updates (and every 30 s as a fallback). #}
+<div class="live-region" hx-get="{{ url }}" hx-trigger="load, {{ topics }} from:body, every 30s" hx-swap="innerHTML">
+  <div class="text-muted py-4 text-center">Loading…</div>
+</div>

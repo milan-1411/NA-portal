@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block title %}Waiting area{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end mb-3 gap-2">
+  <div><h1 class="h3 mb-0">Waiting area</h1>
+  <div class="text-muted">{{ slot.label|default:"No slot" }} · Mark startups Called or Dispatched when an organizer asks for them. The organizer confirms the table.</div></div>
+</div>
+{% url 'desk_queue_partial' as u %}
+{% include "partials/live.html" with url=u topics="arena-waitlist" %}
+{% endblock %}

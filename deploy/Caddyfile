@@ -1,0 +1,5 @@
+# Replace with your domain. Caddy gets and renews the HTTPS certificate automatically.
+arena.example.com {
+    encode gzip
+    reverse_proxy web:8000
+}

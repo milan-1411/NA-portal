@@ -1,0 +1,5 @@
+{% if e.queue_status == 'waiting' %}<span class="badge text-bg-secondary">Waiting</span>
+{% elif e.queue_status == 'called' %}<span class="badge text-bg-primary">Called{% if e.called_for_table %} · Table {{ e.called_for_table.number }}{% endif %}</span>
+{% elif e.queue_status == 'dispatched' %}<span class="badge text-bg-success">Dispatched{% if e.called_for_table %} · Table {{ e.called_for_table.number }}{% endif %}</span>
+{% elif e.queue_status == 'in_session' %}<span class="badge text-bg-warning">In session</span>
+{% else %}<span class="badge text-bg-dark">{{ e.get_queue_status_display }}</span>{% endif %}

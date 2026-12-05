@@ -1,0 +1,55 @@
+{% if not table %}
+  <div class="alert alert-warning">Table {{ table_no }} does not exist.</div>
+{% elif not checkin %}
+  <div class="alert alert-warning">No investor is checked in at Table {{ table.number }} yet.</div>
+{% else %}
+  <div class="card mb-3"><div class="card-body d-flex flex-wrap justify-content-between gap-2">
+    <div>
+      <div class="text-muted small">Table {{ table.number }}</div>
+      <div class="fs-5 fw-semibold">{{ checkin.investor.full_name }}</div>
+      <div class="text-muted">{{ checkin.investor.designation }}{% if checkin.investor.organization %}, {{ checkin.investor.organization }}{% endif %}</div>
+    </div>
+    <div class="text-end">
+      {% for rank, sector, entries in groups %}<span class="badge pref-badge fs-6">{{ rank }}. {{ sector }}</span> {% endfor %}
+      {% if active %}<div class="mt-2"><span class="badge text-bg-warning">In session with {{ active.startup.name }}</span></div>{% endif %}
+    </div>
+  </div></div>
+  {% for rank, sector, entries in groups %}
+    <div class="d-flex align-items-baseline gap-2 mt-3 mb-2">
+      <h2 class="h5 mb-0">Preference {{ rank }}: {{ sector }}</h2><span class="badge text-bg-dark">{{ entries|length }}</span>
+    </div>
+    {% if entries %}
+    <div class="table-responsive"><table class="table table-sm align-middle arena-table">
+      <thead><tr><th>Queue #</th><th>Startup</th><th>Rounds</th><th>Status</th><th>Previous investor</th><th>Registered</th><th class="text-end"></th></tr></thead>
+      <tbody>
+      {% for e in entries %}
+        <tr class="{% if e.queue_status != 'waiting' %}row-{{ e.queue_status }}{% endif %}">
+          <td class="fw-bold fs-5">{{ e.position }}</td>
+          <td><div class="fw-semibold">{{ e.startup.name }}</div><div class="small text-muted">{{ e.startup.registration_id }} · {{ e.startup.sector }}</div></td>
+          <td>{{ e.startup.rounds_completed }}</td>
+          <td>{% include "partials/queue_badge.html" %}</td>
+          <td class="small">{{ e.previous_investor.full_name|default:"–" }}</td>
+          <td class="small text-muted">{{ e.startup.registered_at|date:"d M H:i"|default:"–" }}</td>
+          <td class="text-end text-nowrap">
+            <form method="post" action="{% url 'org_call' e.pk %}" class="d-inline">{% csrf_token %}
+              <input type="hidden" name="table_id" value="{{ table.pk }}">
+              <input type="hidden" name="next" value="{% url 'org_finding' %}?table={{ table.number }}">
+              <button class="btn btn-sm btn-outline-primary">Call for T{{ table.number }}</button></form>
+            {% if is_mine and not active %}
+            <form method="post" action="{% url 'org_start_session' %}" class="d-inline" data-confirm="Start a session: {{ e.startup.name }} at Table {{ table.number }}?">{% csrf_token %}
+              <input type="hidden" name="table_id" value="{{ table.pk }}">
+              <input type="hidden" name="startup" value="{{ e.startup.registration_id }}">
+              <input type="hidden" name="next" value="{% url 'org_arena' %}">
+              <button class="btn btn-sm btn-success">Arrived · start</button></form>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody></table></div>
+    {% else %}
+      <div class="text-muted small mb-2">No eligible startups waiting in {{ sector }}.</div>
+    {% endif %}
+  {% empty %}
+    <div class="alert alert-warning">This investor has no sector preferences on file.</div>
+  {% endfor %}
+{% endif %}

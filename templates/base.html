@@ -1,0 +1,74 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Networking Arena{% endblock %} · Networking Arena</title>
+  <link href="{% static 'vendor/bootstrap.min.css' %}" rel="stylesheet">
+  <link href="{% static 'css/arena.css' %}" rel="stylesheet">
+  <link rel="icon" href="data:,">
+  <script src="{% static 'vendor/htmx.min.js' %}" defer></script>
+  <script src="{% static 'js/arena.js' %}" defer></script>
+</head>
+{% with live_slot=slot|default:arena_slot %}
+<body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}' data-slot-id="{{ live_slot.id|default:'' }}" data-server-now="{% now 'c' %}">
+<nav class="navbar navbar-expand-lg arena-nav">
+  <div class="container-fluid">
+    <a class="navbar-brand fw-semibold" href="{% url 'home' %}">Networking Arena</a>
+    {% if user.is_authenticated %}
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav"><span class="navbar-toggler-icon"></span></button>
+    <div class="collapse navbar-collapse" id="nav">
+      <ul class="navbar-nav me-auto">
+        {% if user.is_arena_admin %}
+          <li class="nav-item"><a class="nav-link {% if section == 'dashboard' %}active{% endif %}" href="{% url 'admin_dashboard' %}">Dashboard</a></li>
+          <li class="nav-item"><a class="nav-link {% if section == 'waitlist' %}active{% endif %}" href="{% url 'admin_waitlist' %}">Waitlist</a></li>
+          <li class="nav-item"><a class="nav-link {% if section == 'startups' %}active{% endif %}" href="{% url 'admin_startups' %}">Startups</a></li>
+          <li class="nav-item"><a class="nav-link {% if section == 'investors' %}active{% endif %}" href="{% url 'admin_investors' %}">Investors</a></li>
+          <li class="nav-item"><a class="nav-link {% if section == 'sessions' %}active{% endif %}" href="{% url 'admin_sessions' %}">Sessions</a></li>
+          <li class="nav-item"><a class="nav-link {% if section == 'staff' %}active{% endif %}" href="{% url 'admin_staff' %}">Staff</a></li>
+          <li class="nav-item"><a class="nav-link {% if section == 'activity' %}active{% endif %}" href="{% url 'admin_activity' %}">Activity</a></li>
+          <li class="nav-item"><a class="nav-link {% if section == 'setup' %}active{% endif %}" href="{% url 'admin_setup' %}">Setup</a></li>
+          <li class="nav-item dropdown">
+            <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown">Other portals</a>
+            <ul class="dropdown-menu">
+              <li><a class="dropdown-item" href="{% url 'org_arena' %}">Organizer portal</a></li>
+              <li><a class="dropdown-item" href="{% url 'desk_checkin' %}">Registration desk</a></li>
+              <li><a class="dropdown-item" href="{% url 'desk_queue' %}">Waiting area</a></li>
+            </ul>
+          </li>
+        {% elif user.role == 'organizer' %}
+          <li class="nav-item"><a class="nav-link {% if section == 'arena' %}active{% endif %}" href="{% url 'org_arena' %}">Arena Status</a></li>
+          <li class="nav-item"><a class="nav-link {% if section == 'waitlist' %}active{% endif %}" href="{% url 'org_waitlist' %}">Waitlist</a></li>
+          <li class="nav-item"><a class="nav-link {% if section == 'finding' %}active{% endif %}" href="{% url 'org_finding' %}">Startup Finding</a></li>
+        {% elif user.role == 'desk' %}
+          <li class="nav-item"><a class="nav-link {% if section == 'checkin' %}active{% endif %}" href="{% url 'desk_checkin' %}">Check-in</a></li>
+          <li class="nav-item"><a class="nav-link {% if section == 'queue' %}active{% endif %}" href="{% url 'desk_queue' %}">Waiting area</a></li>
+        {% endif %}
+      </ul>
+      <span class="slot-pill me-3" title="Slot shown on this screen">
+        <span class="live-dot" id="live-dot" title="Live updates"></span>
+        {% if live_slot %}{{ live_slot.label }}{% else %}No slot set{% endif %}
+        {% if arena_slot and live_slot and live_slot.id != arena_slot.id %}<span class="badge text-bg-warning ms-1">not current</span>{% endif %}
+      </span>
+      <span class="text-white-50 small me-3">{{ user }} · {{ user.get_role_display }}</span>
+      <form method="post" action="{% url 'logout' %}" class="d-inline">{% csrf_token %}<button class="btn btn-sm btn-outline-light">Log out</button></form>
+    </div>
+    {% endif %}
+  </div>
+</nav>
+<main class="container-fluid py-3 px-3 px-lg-4">
+  {% if messages %}
+  <div id="flash">
+    {% for m in messages %}
+      <div class="alert alert-{% if m.tags == 'error' %}danger{% else %}{{ m.tags }}{% endif %} alert-dismissible fade show py-2" role="alert">
+        {{ m }}<button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button>
+      </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% block content %}{% endblock %}
+</main>
+<script src="{% static 'vendor/bootstrap.bundle.min.js' %}" defer></script>
+</body>
+{% endwith %}
+</html>

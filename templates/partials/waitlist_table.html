@@ -1,0 +1,55 @@
+{% load arena_tags %}
+<div class="d-flex justify-content-between align-items-center mb-2 small text-muted">
+  <span>{{ entries|waiting_count }} waiting · zero-round startups first, then one-round, first-come-first-served in each group</span>
+</div>
+<div class="table-responsive">
+<table class="table table-hover align-middle arena-table mb-0">
+  <thead><tr>
+    <th class="text-center">#</th><th>Startup</th><th>Sector</th><th class="text-center">Rounds</th><th>Status</th><th>Checked in</th><th>Registered</th>
+    {% if mode != 'organizer' %}<th class="text-end">Actions</th>{% endif %}
+  </tr></thead>
+  <tbody>
+  {% for e in entries %}
+    {% ifchanged e.startup.rounds_completed %}
+      <tr class="group-row"><td colspan="8">{% if e.startup.rounds_completed == 0 %}Priority 1 · no mentorship yet{% else %}Priority 2 · Round 1 completed{% endif %}</td></tr>
+    {% endifchanged %}
+    <tr class="{% if e.queue_status != 'waiting' %}row-{{ e.queue_status }}{% endif %}">
+      <td class="text-center fw-bold fs-5">{{ e.position|default:"–" }}</td>
+      <td><div class="fw-semibold">{{ e.startup.name }}</div><div class="small text-muted">{{ e.startup.registration_id }}</div></td>
+      <td>{{ e.startup.sector }}</td>
+      <td class="text-center"><span class="badge rounded-pill {% if e.startup.rounds_completed %}text-bg-info{% else %}text-bg-light border{% endif %}">{{ e.startup.rounds_completed }}</span></td>
+      <td>{% include "partials/queue_badge.html" %}</td>
+      <td class="small">{{ e.checked_in_at|time:"H:i" }}</td>
+      <td class="small text-muted">{{ e.startup.registered_at|date:"d M H:i"|default:"–" }}</td>
+      {% if mode != 'organizer' %}
+      <td class="text-end text-nowrap">
+        {% if e.queue_status != 'in_session' %}
+        <form method="post" action="{% url 'desk_mark' e.pk %}" class="d-inline-flex gap-1 align-items-center">{% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.headers.hx_current_url|default:'' }}">
+          <input name="table_number" class="form-control form-control-sm tbl-input" placeholder="Tbl" value="{{ e.called_for_table.number|default:'' }}" inputmode="numeric">
+          <button name="status" value="called" class="btn btn-sm btn-outline-primary">Called</button>
+          <button name="status" value="dispatched" class="btn btn-sm btn-outline-success">Dispatched</button>
+          {% if e.queue_status != 'waiting' %}<button name="status" value="waiting" class="btn btn-sm btn-outline-secondary">Reset</button>{% endif %}
+        </form>
+        {% endif %}
+        {% if mode == 'admin' and e.position %}
+        <form method="post" action="{% url 'admin_waitlist_move' e.pk %}" class="d-inline">{% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.headers.hx_current_url|default:'' }}">
+          <div class="btn-group btn-group-sm ms-1">
+            <button name="dir" value="top" class="btn btn-outline-dark" title="Top of its group">⤒</button>
+            <button name="dir" value="up" class="btn btn-outline-dark" title="Up">↑</button>
+            <button name="dir" value="down" class="btn btn-outline-dark" title="Down">↓</button>
+            <button name="dir" value="bottom" class="btn btn-outline-dark" title="Bottom of its group">⤓</button>
+          </div>
+        </form>
+        <a class="btn btn-sm btn-link" href="{% url 'admin_startup' e.startup.pk %}">Open</a>
+        {% endif %}
+      </td>
+      {% endif %}
+    </tr>
+  {% empty %}
+    <tr><td colspan="8" class="text-center text-muted py-4">Nobody is waiting.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>

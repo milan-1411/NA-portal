@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block title %}Waitlist{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-end mb-3">
+  <div><h1 class="h3 mb-0">Waitlist</h1><div class="text-muted">{{ slot.label|default:"No slot" }}</div></div>
+</div>
+{% url 'org_waitlist_partial' as u %}
+{% include "partials/live.html" with url=u topics="arena-waitlist" %}
+{% endblock %}

@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% block title %}Startups{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <h1 class="h3 mb-0">Startups <span class="text-muted fs-6">{{ page.paginator.count }}</span></h1>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-primary" href="{% url 'admin_import' 'startups' %}">Import</a>
+    <a class="btn btn-primary text-nowrap" href="{% url 'admin_startup_new' %}">Add startup</a>
+  </div>
+</div>
+<form class="row g-2 mb-3">
+  <div class="col-md-4"><input name="q" value="{{ q }}" class="form-control" placeholder="Search name or registration ID"></div>
+  <div class="col-6 col-md-2"><select name="sector" class="form-select"><option value="">All sectors</option>{% for s in sectors %}<option value="{{ s.pk }}" {% if params.sector == s.pk|stringformat:'s' %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></div>
+  <div class="col-6 col-md-2"><select name="status" class="form-select"><option value="">All statuses</option>{% for v, l in statuses %}<option value="{{ v }}" {% if params.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <div class="col-6 col-md-2"><select name="rounds" class="form-select"><option value="">Any rounds</option>{% for r in "012" %}<option value="{{ r }}" {% if params.rounds == r %}selected{% endif %}>{{ r }} rounds</option>{% endfor %}</select></div>
+  <div class="col-6 col-md-2"><button class="btn btn-outline-dark w-100">Filter</button></div>
+</form>
+<div class="table-responsive"><table class="table table-hover align-middle arena-table">
+<thead><tr><th>Reg. ID</th><th>Startup</th><th>Sector</th><th class="text-center">Rounds</th><th>Now ({{ slot.label|default:"no slot" }})</th><th></th></tr></thead>
+<tbody>
+{% for s in page %}
+<tr><td class="text-muted">{{ s.registration_id }}</td><td class="fw-semibold">{{ s.name }}</td><td>{{ s.sector }}</td>
+  <td class="text-center">{{ s.rounds_completed }}</td><td><span class="badge text-bg-light border">{{ s.display_status }}</span></td>
+  <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{% url 'admin_startup' s.pk %}">Open</a></td></tr>
+{% empty %}<tr><td colspan="6" class="text-muted text-center py-4">No startups found.</td></tr>{% endfor %}
+</tbody></table></div>
+{% include "admin/_pager.html" %}
+{% endblock %}

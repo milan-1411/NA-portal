@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block title %}Waitlist{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-end mb-3">
+  <div><h1 class="h3 mb-0">Waitlist</h1><div class="text-muted">{{ slot.label|default:"No slot" }} · Arrows reorder a startup inside its own priority group.</div></div>
+</div>
+{% url 'admin_waitlist_partial' as u %}
+{% with url=u|add:"?"|add:request.GET.urlencode %}
+{% include "partials/live.html" with url=url topics="arena-waitlist" %}
+{% endwith %}
+{% endblock %}

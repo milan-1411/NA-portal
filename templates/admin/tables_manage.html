@@ -1,0 +1,35 @@
+{% extends "base.html" %}{% block title %}Tables{% endblock %}
+{% block content %}
+<a href="{% url 'admin_setup' %}" class="small">← Setup</a>
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <h1 class="h3 mb-0">Tables</h1>
+  <div class="d-flex gap-2">
+    <form method="post" class="d-flex gap-2">{% csrf_token %}<input type="hidden" name="op" value="add">
+      <input name="from" class="form-control" placeholder="From no." style="width:7rem" required>
+      <input name="to" class="form-control" placeholder="To no." style="width:7rem">
+      <button class="btn btn-primary text-nowrap">Add tables</button></form>
+    <a class="btn btn-outline-dark text-nowrap" href="{% url 'admin_qr_sheet' %}" target="_blank">Print QR codes</a>
+  </div>
+</div>
+<table class="table align-middle arena-table">
+<thead><tr><th>Number</th><th>Label</th><th>Status</th><th></th></tr></thead>
+<tbody>
+{% for t in tables %}
+<tr>
+  <td colspan="2">
+    <form method="post" class="d-flex gap-2">{% csrf_token %}<input type="hidden" name="op" value="renumber"><input type="hidden" name="table_id" value="{{ t.pk }}">
+      <input name="number" value="{{ t.number }}" class="form-control form-control-sm" style="width:6rem">
+      <input name="label" value="{{ t.label }}" class="form-control form-control-sm" placeholder="Label (optional)" style="max-width:14rem">
+      <button class="btn btn-sm btn-outline-primary">Save</button></form>
+  </td>
+  <td>{% if t.is_active %}<span class="badge text-bg-success">Active</span>{% else %}<span class="badge text-bg-secondary">Disabled</span>{% endif %}</td>
+  <td class="text-end">
+    <form method="post" class="d-inline">{% csrf_token %}<input type="hidden" name="op" value="toggle"><input type="hidden" name="table_id" value="{{ t.pk }}">
+      <button class="btn btn-sm btn-outline-secondary">{% if t.is_active %}Disable{% else %}Enable{% endif %}</button></form>
+    <form method="post" class="d-inline" data-confirm="Delete {{ t }}?">{% csrf_token %}<input type="hidden" name="op" value="delete"><input type="hidden" name="table_id" value="{{ t.pk }}">
+      <button class="btn btn-sm btn-outline-danger">Delete</button></form>
+  </td>
+</tr>
+{% empty %}<tr><td colspan="4" class="text-muted">No tables yet. Add a range above, for example 1 to 40.</td></tr>{% endfor %}
+</tbody></table>
+{% endblock %}

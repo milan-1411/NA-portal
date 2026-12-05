@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block title %}Startup check-in{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-xl-9">
+  <h1 class="h3">Startup check-in</h1>
+  <p class="text-muted">{{ slot.label|default:"No current slot" }} · Search by startup name or registration ID.</p>
+  <input type="search" name="q" class="form-control form-control-lg mb-3" placeholder="Start typing…" autofocus autocomplete="off"
+         hx-get="{% url 'desk_search' %}" hx-trigger="input changed delay:250ms, search" hx-target="#results">
+  <div id="results"><div class="text-muted">Results appear here.</div></div>
+</div></div>
+{% endblock %}

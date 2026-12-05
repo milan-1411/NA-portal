@@ -1,0 +1,43 @@
+{% extends "public/base.html" %}
+{% block content %}
+{% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+{% if slot %}
+  {% if current and not picked %}
+    <div class="alert alert-info">{{ current.investor.full_name }} is checked in at this table. If that isn't you, please speak to an organizer.</div>
+  {% endif %}
+  {% if picked %}
+    <div class="card shadow-sm"><div class="card-body">
+      <div class="text-muted small">Please confirm</div>
+      <div class="fs-4 fw-semibold">{{ picked.full_name }}</div>
+      <div class="text-muted mb-3">{{ picked.designation }}{% if picked.organization %}, {{ picked.organization }}{% endif %}</div>
+      <p class="mb-3">You are checking in at <strong>{{ table }}</strong> for <strong>{{ slot.label }}</strong>.</p>
+      <form method="post" action="{% url 'qr_checkin_submit' table.qr_token %}">{% csrf_token %}
+        <input type="hidden" name="investor" value="{{ picked.pk }}">
+        {% if event.investor_checkin_requires_phone and picked.phone_last4 %}
+          <label class="form-label">Last 4 digits of your registered phone number</label>
+          <input name="phone4" class="form-control form-control-lg mb-3" inputmode="numeric" maxlength="4" required>
+        {% endif %}
+        <button class="btn btn-success btn-lg w-100">Confirm check-in at {{ table }}</button>
+      </form>
+      <a class="btn btn-link w-100 mt-2" href="?">Not me — search again</a>
+    </div></div>
+  {% else %}
+    <form method="get">
+      <label class="form-label fs-5">Type your registered name</label>
+      <input name="q" value="{{ q }}" class="form-control form-control-lg mb-2" autofocus autocomplete="off" required minlength="2">
+      <button class="btn btn-primary btn-lg w-100">Search</button>
+    </form>
+    {% if q %}
+      <div class="list-group mt-3">
+        {% for inv in matches %}
+          <a class="list-group-item list-group-item-action py-3" href="?investor={{ inv.pk }}">
+            <div class="fw-semibold">{{ inv.full_name }}</div>
+            <div class="small text-muted">{{ inv.designation }}{% if inv.organization %}, {{ inv.organization }}{% endif %}</div></a>
+        {% empty %}
+          <div class="alert alert-warning">No registered investor matches “{{ q }}”. Please ask an organizer.</div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endif %}
+{% endif %}
+{% endblock %}

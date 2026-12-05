@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block title %}Activity log{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Activity log</h1>
+<form class="row g-2 mb-3">
+  <div class="col-md-4"><input name="q" value="{{ params.q }}" class="form-control" placeholder="Search text"></div>
+  <div class="col-md-3"><select name="action" class="form-select"><option value="">All actions</option>{% for v, l in actions %}<option value="{{ v }}" {% if params.action == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <div class="col-md-3"><select name="slot" class="form-select"><option value="">All slots</option>{% for s in slots %}<option value="{{ s.pk }}" {% if params.slot == s.pk|stringformat:'s' %}selected{% endif %}>{{ s.label }}</option>{% endfor %}</select></div>
+  <div class="col-md-2"><button class="btn btn-outline-dark w-100">Filter</button></div>
+</form>
+<div class="table-responsive"><table class="table table-sm align-middle arena-table">
+<thead><tr><th>Time</th><th>Action</th><th>Details</th><th>By</th><th>Slot</th></tr></thead>
+<tbody>{% for l in page %}
+<tr class="{% if l.action == 'admin_override' %}table-danger{% endif %}"><td class="small text-nowrap">{{ l.created_at|date:"d M H:i:s" }}</td><td class="small">{{ l.get_action_display }}</td><td>{{ l.message }}</td><td class="small">{{ l.actor|default:"system / QR" }}</td><td class="small text-muted">{{ l.slot.label|default:"" }}</td></tr>
+{% empty %}<tr><td colspan="5" class="text-muted text-center py-4">Nothing logged yet.</td></tr>{% endfor %}</tbody></table></div>
+{% include "admin/_pager.html" %}
+{% endblock %}

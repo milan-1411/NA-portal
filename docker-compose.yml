@@ -1,0 +1,43 @@
+# Production-style stack on one Linux server: Caddy (HTTPS) -> Daphne (Django ASGI) -> PostgreSQL + Redis.
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: arena
+      POSTGRES_USER: arena
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+    volumes: [pgdata:/var/lib/postgresql/data]
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+  web:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      POSTGRES_HOST: db
+      REDIS_URL: redis://redis:6379/0
+    depends_on: [db, redis]
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [web]
+  backup:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes: [./backups:/backups]
+    # Every 15 minutes during the event; keeps the last 200 dumps.
+    entrypoint: >
+      sh -c 'while true; do pg_dump -h db -U arena -Fc arena > /backups/arena_$$(date +%Y%m%d_%H%M).dump;
+      ls -1t /backups/*.dump | tail -n +201 | xargs -r rm; sleep 900; done'
+    depends_on: [db]
+volumes:
+  pgdata:
+  caddy_data:

@@ -1,0 +1,4 @@
+.env
+backups
+staticfiles
+__pycache__

@@ -1,0 +1,16 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Table QR codes</title>
+<style>
+ body{font-family:system-ui,sans-serif;margin:0}
+ .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:0}
+ .card{border:1px dashed #bbb;padding:24px;text-align:center;page-break-inside:avoid;height:46vh;box-sizing:border-box}
+ .no{font-size:48px;font-weight:700;margin:4px 0}
+ .hint{color:#555;font-size:14px}.url{color:#999;font-size:10px;word-break:break-all}
+ @media print{.noprint{display:none}}
+</style></head><body>
+<p class="noprint" style="padding:12px">Print this page. Each table gets one card. <button onclick="window.print()">Print</button></p>
+<div class="grid">
+{% for i in items %}
+  <div class="card"><div class="hint">{{ event.name }} · Investor check-in</div>
+  <div class="no">{{ i.table }}</div>{{ i.svg|safe }}<div class="hint">Scan to check in at this table</div><div class="url">{{ i.url }}</div></div>
+{% endfor %}
+</div></body></html>

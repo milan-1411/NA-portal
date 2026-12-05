@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block title %}Please confirm{% endblock %}
+{% block content %}
+<div class="row justify-content-center mt-4"><div class="col-md-7 col-lg-5">
+  <div class="card border-warning shadow-sm"><div class="card-body p-4">
+    <h1 class="h5">Please confirm</h1>
+    <p class="fs-5">{{ message }}</p>
+    <form method="post" action="{{ action }}">{% csrf_token %}
+      {% for k, v in fields %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+      <input type="hidden" name="confirm" value="1">
+      <button class="btn btn-warning btn-lg">Yes, continue</button>
+      <a class="btn btn-outline-secondary btn-lg" href="{{ back }}">Go back</a>
+    </form>
+  </div></div>
+</div></div>
+{% endblock %}

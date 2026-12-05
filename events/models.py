@@ -1,0 +1,131 @@
+"""Event set-up: the event itself, its days and slots, sectors and tables.
+
+All of these are configured from the Admin Portal. Nothing is hard-coded.
+"""
+import uuid
+
+from django.db import models
+from django.db.models import Q
+
+
+class Event(models.Model):
+    name = models.CharField(max_length=200)
+    is_active = models.BooleanField(default=True, help_text="The portal runs the one active event.")
+    current_slot = models.ForeignKey(
+        "events.EventSlot", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    # Configurable operating numbers
+    session_minutes = models.PositiveIntegerField(default=15)
+    extension_minutes = models.PositiveIntegerField(default=5, help_text="Default step when a meeting is extended.")
+    tables_per_organizer = models.PositiveIntegerField(default=4)
+    max_rounds = models.PositiveSmallIntegerField(default=2, editable=False)
+    called_timeout_minutes = models.PositiveIntegerField(
+        default=10, help_text="A Called/Dispatched startup goes back to Waiting after this long with no session."
+    )
+    attention_overrun_minutes = models.PositiveIntegerField(
+        default=5, help_text="A table needs attention when a session runs this far past its planned end."
+    )
+    investor_checkin_requires_phone = models.BooleanField(
+        default=False, help_text="QR check-in also asks for the last 4 digits of the investor's phone."
+    )
+    expected_startups = models.PositiveIntegerField(default=600)
+    expected_investors = models.PositiveIntegerField(default=160)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["is_active"], condition=Q(is_active=True), name="one_active_event"),
+        ]
+
+    def __str__(self):
+        return self.name
+
+    @classmethod
+    def active(cls):
+        return cls.objects.filter(is_active=True).select_related("current_slot__day").first()
+
+
+class EventDay(models.Model):
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="days")
+    label = models.CharField(max_length=50)  # "Day 1"
+    date = models.DateField(null=True, blank=True)
+    order = models.PositiveSmallIntegerField(default=1)
+
+    class Meta:
+        ordering = ["order"]
+        constraints = [models.UniqueConstraint(fields=["event", "order"], name="unique_day_order")]
+
+    def __str__(self):
+        return self.label
+
+
+class EventSlot(models.Model):
+    day = models.ForeignKey(EventDay, on_delete=models.CASCADE, related_name="slots")
+    name = models.CharField(max_length=50)  # "Morning"
+    order = models.PositiveSmallIntegerField(default=1)
+    starts_at = models.TimeField(null=True, blank=True)
+    ends_at = models.TimeField(null=True, blank=True)
+    session_minutes = models.PositiveIntegerField(
+        null=True, blank=True, help_text="Leave empty to use the event's default meeting length."
+    )
+
+    class Meta:
+        ordering = ["day__order", "order"]
+        constraints = [models.UniqueConstraint(fields=["day", "order"], name="unique_slot_order")]
+
+    @property
+    def event(self):
+        return self.day.event
+
+    @property
+    def label(self):
+        return f"{self.day.label} — {self.name}"
+
+    def effective_session_minutes(self):
+        return self.session_minutes or self.day.event.session_minutes
+
+    def __str__(self):
+        return self.label
+
+
+class Sector(models.Model):
+    """Standardized sector categories. Imports match on name, code or an alias."""
+
+    name = models.CharField(max_length=100, unique=True)
+    code = models.SlugField(max_length=40, unique=True)
+    aliases = models.CharField(max_length=500, blank=True, help_text="Comma-separated alternative spellings for imports.")
+    order = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["order", "name"]
+
+    def __str__(self):
+        return self.name
+
+    @classmethod
+    def lookup(cls, value):
+        value = (value or "").strip().lower()
+        if not value:
+            return None
+        for s in cls.objects.all():
+            names = {s.name.lower(), s.code.lower()} | {a.strip().lower() for a in s.aliases.split(",") if a.strip()}
+            if value in names:
+                return s
+        return None
+
+
+class Table(models.Model):
+    """A physical table. Tables are event-wide; who sits there is per slot."""
+
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="tables")
+    number = models.PositiveIntegerField()
+    label = models.CharField(max_length=50, blank=True)
+    qr_token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["number"]
+        constraints = [models.UniqueConstraint(fields=["event", "number"], name="unique_table_number")]
+
+    def __str__(self):
+        return f"Table {self.number}"

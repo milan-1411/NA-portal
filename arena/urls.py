@@ -1,0 +1,63 @@
+from django.urls import path
+
+from . import api, views_admin as a, views_desk as d, views_organizer as o
+
+urlpatterns = [
+    # Organizer Portal
+    path("o/", o.arena_status, name="org_arena"),
+    path("o/_arena/", o.arena_partial, name="org_arena_partial"),
+    path("o/tables/add/", o.add_tables, name="org_add_tables"),
+    path("o/tables/<int:table_id>/remove/", o.remove_table, name="org_remove_table"),
+    path("o/tables/<int:table_id>/flag/", o.flag_table, name="org_flag_table"),
+    path("o/session/start/", o.start_session, name="org_start_session"),
+    path("o/session/<int:session_id>/end/", o.end_session, name="org_end_session"),
+    path("o/session/<int:session_id>/extend/", o.extend_session, name="org_extend_session"),
+    path("o/session/<int:session_id>/cancel/", o.cancel_session, name="org_cancel_session"),
+    path("o/waitlist/", o.waitlist_page, name="org_waitlist"),
+    path("o/_waitlist/", o.waitlist_partial, name="org_waitlist_partial"),
+    path("o/find/", o.finding_page, name="org_finding"),
+    path("o/_find/", o.finding_partial, name="org_finding_partial"),
+    path("o/call/<int:entry_id>/", o.call_startup, name="org_call"),
+    # Registration & Waiting Area
+    path("d/", d.checkin_page, name="desk_checkin"),
+    path("d/_search/", d.startup_search, name="desk_search"),
+    path("d/checkin/<int:startup_id>/", d.checkin_startup, name="desk_checkin_startup"),
+    path("d/queue/", d.queue_page, name="desk_queue"),
+    path("d/_queue/", d.queue_partial, name="desk_queue_partial"),
+    path("d/queue/<int:entry_id>/status/", d.mark_called, name="desk_mark"),
+    # Public investor QR check-in
+    path("checkin/<uuid:token>/", d.qr_checkin, name="qr_checkin"),
+    path("checkin/<uuid:token>/submit/", d.qr_checkin_submit, name="qr_checkin_submit"),
+    # Admin Portal
+    path("a/", a.dashboard, name="admin_dashboard"),
+    path("a/_tables/", a.tables_partial, name="admin_tables_partial"),
+    path("a/_stats/", a.stats_partial, name="admin_stats_partial"),
+    path("a/tables/<int:table_id>/", a.table_detail, name="admin_table"),
+    path("a/tables/<int:table_id>/action/", a.table_action, name="admin_table_action"),
+    path("a/tables/", a.tables_manage, name="admin_tables_manage"),
+    path("a/tables/qr/", a.table_qr_sheet, name="admin_qr_sheet"),
+    path("a/investors/", a.investors, name="admin_investors"),
+    path("a/investors/new/", a.investor_edit, name="admin_investor_new"),
+    path("a/investors/<int:pk>/", a.investor_edit, name="admin_investor_edit"),
+    path("a/import/<str:kind>/", a.import_page, name="admin_import"),
+    path("a/import/<str:kind>/template.csv", a.import_template, name="admin_import_template"),
+    path("a/startups/", a.startups, name="admin_startups"),
+    path("a/startups/new/", a.startup_detail, name="admin_startup_new"),
+    path("a/startups/<int:pk>/", a.startup_detail, name="admin_startup"),
+    path("a/startups/<int:pk>/action/", a.startup_action, name="admin_startup_action"),
+    path("a/waitlist/", a.waitlist_page, name="admin_waitlist"),
+    path("a/_waitlist/", a.waitlist_partial, name="admin_waitlist_partial"),
+    path("a/waitlist/<int:entry_id>/move/", a.waitlist_move, name="admin_waitlist_move"),
+    path("a/staff/", a.staff, name="admin_staff"),
+    path("a/staff/new/", a.staff_edit, name="admin_staff_new"),
+    path("a/staff/<int:pk>/", a.staff_edit, name="admin_staff_edit"),
+    path("a/staff/<int:pk>/tables/", a.staff_tables, name="admin_staff_tables"),
+    path("a/setup/", a.setup, name="admin_setup"),
+    path("a/setup/switch-slot/", a.switch_slot, name="admin_switch_slot"),
+    path("a/setup/<str:kind>/new/", a.edit_simple, name="admin_simple_new"),
+    path("a/setup/<str:kind>/<int:pk>/", a.edit_simple, name="admin_simple_edit"),
+    path("a/activity/", a.activity, name="admin_activity"),
+    path("a/sessions/", a.sessions, name="admin_sessions"),
+    # API
+    path("api/state/", api.slot_state, name="api_state"),
+]

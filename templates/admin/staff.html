@@ -1,0 +1,26 @@
+{% extends "base.html" %}{% block title %}Staff{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <div><h1 class="h3 mb-0">Staff &amp; organizer tables</h1><div class="text-muted">Table assignments shown for {{ slot.label|default:"—" }}</div></div>
+  <div class="d-flex gap-2">
+    <form method="get"><select name="slot" class="form-select" onchange="this.form.submit()">{% for s in slots %}<option value="{{ s.pk }}" {% if slot and s.pk == slot.pk %}selected{% endif %}>{{ s.label }}</option>{% endfor %}</select></form>
+    <a class="btn btn-primary text-nowrap" href="{% url 'admin_staff_new' %}">Add account</a>
+  </div>
+</div>
+<div class="table-responsive"><table class="table align-middle arena-table">
+<thead><tr><th>User</th><th>Role</th><th>Tables this slot</th><th></th></tr></thead>
+<tbody>
+{% for u in users %}
+<tr class="{% if not u.is_active %}text-muted{% endif %}">
+  <td class="fw-semibold">{{ u }}<div class="small text-muted fw-normal">{{ u.username }}{% if not u.is_active %} · inactive{% endif %}</div></td>
+  <td>{{ u.get_role_display }}</td>
+  <td>{% if u.role == 'organizer' %}
+    <form method="post" action="{% url 'admin_staff_tables' u.pk %}?slot={{ slot.pk }}" class="d-flex gap-2">{% csrf_token %}
+      <input name="tables" class="form-control form-control-sm" value="{% for t in u.slot_tables %}{{ t.number }}{% if not forloop.last %}, {% endif %}{% endfor %}" placeholder="e.g. 7, 8, 10" style="max-width:14rem">
+      <button class="btn btn-sm btn-outline-primary">Save</button></form>
+  {% else %}<span class="text-muted small">—</span>{% endif %}</td>
+  <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="{% url 'admin_staff_edit' u.pk %}">Edit</a></td>
+</tr>
+{% endfor %}
+</tbody></table></div>
+{% endblock %}

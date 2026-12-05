@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block title %}Arena Status{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <div><h1 class="h3 mb-0">Arena Status</h1><div class="text-muted">Your tables for {{ slot.label|default:"—" }}</div></div>
+  <form method="post" action="{% url 'org_add_tables' %}" class="d-flex gap-2">{% csrf_token %}
+    <input name="tables" class="form-control form-control-lg" placeholder="Table numbers, e.g. 7, 8, 10" style="min-width:16rem" inputmode="numeric">
+    <button class="btn btn-primary btn-lg">Add</button>
+  </form>
+</div>
+<datalist id="startup-options">
+  {% for e in candidates %}<option value="{{ e.startup.registration_id }} — {{ e.startup.name }}">#{{ e.position|default:'' }} · {{ e.startup.sector }} · {{ e.startup.rounds_completed }} rounds · {{ e.get_queue_status_display }}{% if e.called_for_table %} T{{ e.called_for_table.number }}{% endif %}</option>{% endfor %}
+</datalist>
+{% url 'org_arena_partial' as u %}
+{% include "partials/live.html" with url=u topics="arena-tables, arena-waitlist" %}
+{% endblock %}

@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}Set up event{% endblock %}
+{% block content %}
+<div class="row justify-content-center mt-4"><div class="col-md-6">
+<form method="post" class="card card-body">{% csrf_token %}
+  <h1 class="h4">Create the event</h1>
+  <p class="text-muted">This creates Day 1 and Day 2 with Morning and Evening slots. You can change all of it afterwards.</p>
+  <input type="hidden" name="op" value="create_event">
+  <input name="name" class="form-control form-control-lg mb-3" placeholder="Event name" value="Networking Arena">
+  <button class="btn btn-primary btn-lg">Create event</button>
+</form></div></div>
+{% endblock %}

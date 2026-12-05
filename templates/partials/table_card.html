@@ -1,0 +1,30 @@
+{# One table card. Expects: st (TableState), admin (bool) #}
+<div class="card table-card status-{{ st.status }} h-100">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span class="table-no">Table {{ st.table.number }}</span>
+    <span class="badge status-badge">{{ st.status_label }}</span>
+  </div>
+  <div class="card-body">
+    {% if st.investor %}
+      <div class="fw-semibold">{{ st.investor.full_name }}</div>
+      <div class="small text-muted">{{ st.investor.designation }}{% if st.investor.organization %}, {{ st.investor.organization }}{% endif %}</div>
+      <div class="mt-1">{% for p in st.preferences %}<span class="badge pref-badge">{{ forloop.counter }}. {{ p.name }}</span> {% endfor %}</div>
+    {% else %}
+      <div class="text-muted">No investor checked in</div>
+    {% endif %}
+    <hr class="my-2">
+    {% if st.session %}
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="fw-semibold">{{ st.session.startup.name }}</div>
+          <div class="small text-muted">{{ st.session.startup.sector }} · Round {{ st.session.round_number }} · started {{ st.session.started_at|time:"H:i" }}</div>
+        </div>
+        <div class="fs-4 fw-bold">{% include "partials/timer.html" with s=st.session %}</div>
+      </div>
+    {% else %}
+      <div class="text-muted small">No startup at the table</div>
+    {% endif %}
+    {% if st.reasons %}<ul class="small text-danger mb-0 mt-2 ps-3">{% for r in st.reasons %}<li>{{ r }}</li>{% endfor %}</ul>{% endif %}
+    {% if admin %}<div class="small text-muted mt-2">Organizer: {{ st.organizer|default:"none" }}</div>{% endif %}
+  </div>
+</div>
