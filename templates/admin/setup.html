@@ -38,6 +38,13 @@
       <div class="d-flex justify-content-between"><h2 class="h6">Sectors (standard categories)</h2><a href="{% url 'admin_simple_new' 'sector' %}" class="btn btn-sm btn-outline-primary">Add sector</a></div>
       <div>{% for s in sectors %}<a class="badge pref-badge text-decoration-none" href="{% url 'admin_simple_edit' 'sector' s.pk %}">{{ s.name }}</a> {% empty %}<span class="text-muted small">No sectors yet.</span>{% endfor %}</div>
     </div>
+    {% with ds=demo_counts.0 di=demo_counts.1 %}{% if ds or di %}
+    <form method="post" class="card card-body mb-3 border-danger" id="clear-demo">{% csrf_token %}<input type="hidden" name="op" value="clear_demo">
+      <h2 class="h6 text-danger">Demo data</h2>
+      <p class="small mb-2">This site still has <strong>{{ ds }}</strong> demo startups and <strong>{{ di }}</strong> demo investors (example.com emails), with their demo sessions and check-ins. Removing them also removes old sectors nothing uses. Real records are never touched.</p>
+      <div class="input-group"><input name="confirm" class="form-control" placeholder="Type DELETE to confirm" autocomplete="off"><button class="btn btn-danger">Remove demo data</button></div>
+    </form>
+    {% endif %}{% endwith %}
     <div class="card card-body">
       <h2 class="h6">Tables</h2>
       <div class="d-flex gap-2"><a class="btn btn-outline-primary" href="{% url 'admin_tables_manage' %}">Manage tables</a><a class="btn btn-outline-dark" href="{% url 'admin_investor_qr' %}">Investor check-in QR code</a></div>

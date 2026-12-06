@@ -825,3 +825,37 @@ def regenerate_startup_qr(startup_id, user):
         st.save(update_fields=["qr_token", "qr_emailed_at"])
         log(st.event, A.RECORD_EDITED, f"{st.name}: new QR code issued (old one no longer works)", user, startup=st)
     return st
+
+
+DEMO_EMAIL_SUFFIX = "@example.com"  # every demo startup and investor uses an example.com address
+
+
+def demo_counts(event):
+    return (Startup.objects.filter(event=event, email__iendswith=DEMO_EMAIL_SUFFIX).count(),
+            Investor.objects.filter(event=event, email__iendswith=DEMO_EMAIL_SUFFIX).count())
+
+
+@transaction.atomic
+def clear_demo_data(event, actor=None):
+    """Delete the demo startups and investors (example.com emails) with their sessions and check-ins,
+    then any sector outside the standard list that nothing uses any more. Real records are never touched."""
+    from directory.models import InvestorSectorPreference
+    from events.models import Sector
+
+    from .management.commands.seed_demo import SECTORS
+
+    startups = Startup.objects.filter(event=event, email__iendswith=DEMO_EMAIL_SUFFIX)
+    investors = Investor.objects.filter(event=event, email__iendswith=DEMO_EMAIL_SUFFIX)
+    MentorshipSession.objects.filter(Q(startup__in=startups) | Q(investor__in=investors)).delete()
+    n_startups, n_investors = startups.count(), investors.count()
+    startups.delete()
+    investors.delete()
+    standard = {code for _, code, _ in SECTORS}
+    removed_sectors = []
+    for s in Sector.objects.exclude(code__in=standard):
+        if not s.startups.exists() and not InvestorSectorPreference.objects.filter(sector=s).exists():
+            removed_sectors.append(s.name)
+            s.delete()
+    log(event, ActivityLog.Action.RECORD_EDITED,
+        f"Demo data cleared: {n_startups} startups, {n_investors} investors", actor)
+    return n_startups, n_investors, removed_sectors

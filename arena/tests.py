@@ -501,6 +501,20 @@ class ViewTests(ArenaFixture, TestCase):
         self.assertContains(r, "not recognised")
         self.assertEqual(self.c.get(reverse("desk_scan_token", args=[a.qr_token])).status_code, 200)
 
+    def test_clear_demo_data_keeps_real_records(self):
+        from events.models import Sector as Sec
+        old = Sec.objects.create(name="EdTech", code="edtech")
+        demo = Startup.objects.create(event=self.event, registration_id="NA1", name="Demo", sector=old, email="founder1@example.com")
+        real = self.startup(1)
+        self.c.force_login(self.admin)
+        self.assertContains(self.c.get(reverse("admin_setup")), "Remove demo data")
+        self.c.post(reverse("admin_setup"), {"op": "clear_demo", "confirm": "nope"})
+        self.assertTrue(Startup.objects.filter(pk=demo.pk).exists())
+        self.c.post(reverse("admin_setup"), {"op": "clear_demo", "confirm": "DELETE"})
+        self.assertFalse(Startup.objects.filter(pk=demo.pk).exists())
+        self.assertTrue(Startup.objects.filter(pk=real.pk).exists())
+        self.assertFalse(Sec.objects.filter(code="edtech").exists())
+
     def test_scan_shows_cofounders(self):
         a = self.startup(1)
         a.contact_name = "Founder One"

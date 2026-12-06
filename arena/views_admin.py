@@ -270,7 +270,12 @@ def import_page(request, kind):
             else:
                 messages.error(request, f"Nothing imported: {len(result.errors)} row(s) have problems. Fix them, or tick "
                                         "'skip invalid rows'.")
-    cols = importers.INVESTOR_COLUMNS if kind == "investors" else importers.STARTUP_COLUMNS
+    if kind == "investors":
+        cols = importers.INVESTOR_COLUMNS
+    else:
+        cols = {**importers.STARTUP_COLUMNS,
+                "co-founders": ["cofounder 1 name, cofounder 1 email, cofounder 1 contact, "
+                                "then cofounder 2 …, cofounder 3 … and so on"]}
     return render(request, "admin/import.html", {"form": form, "result": result, "kind": kind, "columns": cols,
                                                  "section": kind, "sectors": Sector.objects.all()})
 
@@ -284,7 +289,8 @@ def import_template(request, kind):
         w.writerow(["Full Name", "Designation", "Organization", "Email", "Phone", "First Sector Preference",
                     "Second Sector Preference", "Third Sector Preference", "Notes"])
     else:
-        w.writerow(["Registration ID", "Startup Name", "Sector", "Contact Name", "Email", "Phone", "Registration Time"])
+        w.writerow(["Registration ID", "Startup Name", "Sector", "Contact Name", "Email", "Phone", "Registration Time"]
+                   + [f"Cofounder {i} {f}" for i in range(1, 5) for f in ("Name", "Email", "Contact")])
     return resp
 
 
@@ -530,6 +536,14 @@ def setup(request):
         return redirect("admin_setup")
     if not event:
         return render(request, "admin/setup_new.html", {"section": "setup"})
+    if request.method == "POST" and request.POST.get("op") == "clear_demo":
+        if request.POST.get("confirm", "").strip().upper() != "DELETE":
+            messages.error(request, "Type DELETE in the box to confirm. Nothing was removed.")
+        else:
+            n_s, n_i, secs = svc.clear_demo_data(event, request.user)
+            messages.success(request, f"Demo data removed: {n_s} startups, {n_i} investors"
+                             + (f", sectors {', '.join(secs)}" if secs else "") + ". Real records were not touched.")
+        return redirect("admin_setup")
     form = EventForm(request.POST or None, instance=event, prefix="ev")
     if request.method == "POST" and request.POST.get("op") == "event" and form.is_valid():
         form.save()
@@ -539,7 +553,7 @@ def setup(request):
     return render(request, "admin/setup.html", {
         "form": form, "event": event, "section": "setup",
         "slots": EventSlot.objects.filter(day__event=event).select_related("day"),
-        "days": event.days.all(), "sectors": Sector.objects.all(),
+        "days": event.days.all(), "sectors": Sector.objects.all(), "demo_counts": svc.demo_counts(event),
     })
 
 

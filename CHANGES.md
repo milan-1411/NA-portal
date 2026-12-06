@@ -76,3 +76,6 @@ Tested on a copy that had live sessions and Called/Dispatched startups: every ro
   `cofounder_N_name / _email / _contact` columns; a file without them keeps the stored list.
 - Desk scan result, startup page and startup list show the team size (registered founder + co-founders)
   and names, so the desk can verify who is entering. Admins can edit co-founders on the startup page.
+- Import startups page lists the co-founder columns; the blank template includes Cofounder 1–4 Name/Email/Contact.
+- Setup page: "Remove demo data" button (type DELETE). Deletes only example.com demo startups/investors with their
+  sessions and check-ins, then unused non-standard sectors. Shown only while demo records exist.
