@@ -87,6 +87,8 @@ class Startup(models.Model):
     email = models.EmailField(blank=True)
     phone = models.CharField(max_length=30, blank=True)
     extra = models.JSONField(default=dict, blank=True)
+    cofounders = models.JSONField(default=list, blank=True,
+                                  help_text='Co-founders as a list of {"name", "email", "phone"}.')
     registered_at = models.DateTimeField(null=True, blank=True, help_text="Registration time from the import.")
     qr_token = models.CharField(max_length=64, unique=True, default=new_qr_token, editable=False,
                                 help_text="Secret token inside the startup's personal QR code.")
@@ -112,3 +114,12 @@ class Startup(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.registration_id})"
+
+    @property
+    def cofounder_count(self):
+        return len(self.cofounders or [])
+
+    @property
+    def team_size(self):
+        """People expected at the desk: the registered founder plus co-founders."""
+        return (1 if self.contact_name else 0) + self.cofounder_count

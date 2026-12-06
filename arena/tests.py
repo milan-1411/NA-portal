@@ -388,6 +388,23 @@ class ImportTests(ArenaFixture, TestCase):
         self.assertEqual(inv.slots_short, "12 Dec AM")
         self.assertTrue(any("New Person" in w for _, w in res.warnings))
 
+    def test_startup_import_cofounders(self):
+        Sector.objects.create(name="Deep Tech", code="deep_tech")
+        csv = (b"id,startup_name,sector,user_name,cofounders,cofounder_1_name,cofounder_1_email,cofounder_1_contact,"
+               b"cofounder_2_name,cofounder_2_email,cofounder_2_contact\n"
+               b"1,Alpha,deep_tech,Yogesh,\"10905,10906\",Ishita,ISH@x.com,9814373913.0,,,\n"
+               b"2,Beta,deep_tech,Ravi,,,,,,,\n")
+        res = importers.import_startups(self.event, SimpleUploadedFile("s.csv", csv))
+        self.assertTrue(res.committed, res.errors)
+        a = Startup.objects.get(registration_id="1")
+        self.assertEqual(a.cofounders, [{"name": "Ishita", "email": "ish@x.com", "phone": "9814373913"}])
+        self.assertEqual((a.team_size, a.extra), (2, {}))
+        self.assertEqual(Startup.objects.get(registration_id="2").team_size, 1)
+        # a later file without co-founder columns keeps them
+        importers.import_startups(self.event, SimpleUploadedFile("s2.csv", b"id,startup_name,sector\n1,Alpha,deep_tech\n"))
+        a.refresh_from_db()
+        self.assertEqual(a.cofounder_count, 1)
+
     def test_investor_import_shortens_long_designation(self):
         csv = b"Full Name,Email,Designation\nLong,l@x.com," + b"Advisor " * 40 + b"\n"
         res = importers.import_investors(self.event, SimpleUploadedFile("i.csv", csv))
@@ -483,6 +500,17 @@ class ViewTests(ArenaFixture, TestCase):
         r = self.c.get(reverse("desk_scan_lookup"), {"code": "garbage-code-that-is-long-enough-123"})
         self.assertContains(r, "not recognised")
         self.assertEqual(self.c.get(reverse("desk_scan_token", args=[a.qr_token])).status_code, 200)
+
+    def test_scan_shows_cofounders(self):
+        a = self.startup(1)
+        a.contact_name = "Founder One"
+        a.cofounders = [{"name": "Ishita Arora", "email": "", "phone": "98"}, {"name": "Yashu Kumari", "email": "", "phone": ""}]
+        a.save()
+        self.c.force_login(self.desk)
+        r = self.c.get(reverse("desk_scan_lookup"), {"code": a.qr_token})
+        self.assertContains(r, "3 people")
+        self.assertContains(r, "Ishita Arora")
+        self.assertContains(r, "Yashu Kumari")
 
     def test_organizer_cannot_reach_desk_or_admin_and_sees_own_tables_only(self):
         self.c.force_login(self.org)

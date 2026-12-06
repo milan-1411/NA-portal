@@ -15,13 +15,13 @@
   <div class="col-6 col-md-2"><button class="btn btn-outline-dark w-100">Filter</button></div>
 </form>
 <div class="table-responsive"><table class="table table-hover align-middle arena-table">
-<thead><tr><th>Reg. ID</th><th>Startup</th><th>Sector</th><th class="text-center">Rounds</th><th>Now ({{ slot.label|default:"no slot" }})</th><th></th></tr></thead>
+<thead><tr><th>Reg. ID</th><th>Startup</th><th>Sector</th><th class="text-center">Team</th><th class="text-center">Rounds</th><th>Now ({{ slot.label|default:"no slot" }})</th><th></th></tr></thead>
 <tbody>
 {% for s in page %}
 <tr><td class="text-muted">{{ s.registration_id }}</td><td class="fw-semibold">{{ s.name }}</td><td>{{ s.sector }}</td>
-  <td class="text-center">{{ s.rounds_completed }}</td><td><span class="badge text-bg-light border">{{ s.display_status }}</span></td>
+  <td class="text-center" title="Founder + {{ s.cofounder_count }} co-founder(s)">{{ s.team_size }}</td><td class="text-center">{{ s.rounds_completed }}</td><td><span class="badge text-bg-light border">{{ s.display_status }}</span></td>
   <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{% url 'admin_startup' s.pk %}">Open</a></td></tr>
-{% empty %}<tr><td colspan="6" class="text-muted text-center py-4">No startups found.</td></tr>{% endfor %}
+{% empty %}<tr><td colspan="7" class="text-muted text-center py-4">No startups found.</td></tr>{% endfor %}
 </tbody></table></div>
 {% include "admin/_pager.html" %}
 {% endblock %}

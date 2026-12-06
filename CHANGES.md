@@ -70,3 +70,9 @@ Tested on a copy that had live sessions and Called/Dispatched startups: every ro
 3. **Investors → Investor QR code**: scan with your phone, enter an investor's name and table number. **Investors → Investor Check-In** shows it. Try the same table with another name: it's blocked.
 4. **Accounts → Add organizer**, note the temporary password, then assign tables. Log in as that organizer in a private window. You're asked for a new password, then you see only your tables, with no add-table box and no Call buttons.
 5. Start a session from Startup Finding. **Startups → Startup Check-In** shows ROUND_1 with the table and investor. End it and it shows WAITING with 1 round completed.
+
+## Co-founders (Dec 6)
+- Startups store co-founders (`Startup.cofounders`, migration directory/0003). The startup import reads
+  `cofounder_N_name / _email / _contact` columns; a file without them keeps the stored list.
+- Desk scan result, startup page and startup list show the team size (registered founder + co-founders)
+  and names, so the desk can verify who is entering. Admins can edit co-founders on the startup page.

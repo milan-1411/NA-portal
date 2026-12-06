@@ -84,7 +84,38 @@ class StartupForm(BootstrapMixin, forms.ModelForm):
         fields = ["registration_id", "name", "sector", "contact_name", "email", "phone", "registered_at"]
         widgets = {"registered_at": forms.DateTimeInput(attrs={"type": "datetime-local"})}
 
+    cofounders_text = forms.CharField(
+        label="Co-founders", required=False, widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="One per line: name, email, phone")
+
     event = None
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["cofounders_text"].initial = "\n".join(
+            ", ".join(x for x in (p.get("name", ""), p.get("email", ""), p.get("phone", "")) if x)
+            for p in (self.instance.cofounders or []))
+
+    def clean_cofounders_text(self):
+        people = []
+        for line in self.cleaned_data["cofounders_text"].splitlines():
+            parts = [x.strip() for x in line.split(",") if x.strip()]
+            if not parts:
+                continue
+            p = {"name": "", "email": "", "phone": ""}
+            for x in parts:
+                if "@" in x and not p["email"]:
+                    p["email"] = x.lower()
+                elif sum(c.isdigit() for c in x) >= 6 and not p["phone"]:
+                    p["phone"] = x
+                elif not p["name"]:
+                    p["name"] = x
+            people.append(p)
+        return people
+
+    def save(self, commit=True):
+        self.instance.cofounders = self.cleaned_data.get("cofounders_text", [])
+        return super().save(commit)
 
     def clean_registration_id(self):
         reg = self.cleaned_data["registration_id"].strip()

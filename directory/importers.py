@@ -12,6 +12,7 @@ Column headers are matched case-insensitively, and "_" counts as a space.
 """
 import csv
 import io
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -48,6 +49,26 @@ STARTUP_COLUMNS = {
 }
 # Export columns that are internal to the registration site and not useful at the event.
 STARTUP_IGNORE = {"user", "date updated", "registration mail status", "cofounders"}
+# Co-founder columns such as "cofounder_1_name", "Co-founder 2 Email", "cofounder 3 contact".
+COFOUNDER_COL = re.compile(r"^co ?founder ?(\d+) ?(name|email|contact|phone|mobile)$")
+
+
+def _cofounders(row):
+    """Co-founders from numbered columns, in order; returns (list, the columns used)."""
+    people, used = {}, set()
+    for k, v in row.items():
+        m = COFOUNDER_COL.match((k or "").replace("-", " ").replace("  ", " "))
+        if not m:
+            continue
+        used.add(k)
+        field = {"contact": "phone", "mobile": "phone"}.get(m.group(2), m.group(2))
+        value = " ".join(str(v).split())
+        if field == "phone" and value.endswith(".0"):
+            value = value[:-2]
+        if field == "email":
+            value = value.lower()
+        people.setdefault(int(m.group(1)), {"name": "", "email": "", "phone": ""})[field] = value
+    return [p for _, p in sorted(people.items()) if p["name"] or p["email"] or p["phone"]], used
 
 
 @dataclass
@@ -237,22 +258,25 @@ def import_startups(event, uploaded, skip_invalid=False):
         phone = str(v["phone"]).strip()
         if phone.endswith(".0"):
             phone = phone[:-2]
+        cofounders, cf_cols = _cofounders(row)
         parsed.append((reg, name, sector, str(v["contact_name"]).strip(), str(v["email"]).strip(),
-                       phone, reg_at, _extras(row, STARTUP_COLUMNS, STARTUP_IGNORE)))
+                       phone, reg_at, cofounders, _extras(row, STARTUP_COLUMNS, STARTUP_IGNORE | cf_cols)))
     if res.errors and not skip_invalid:
         return res
     res.skipped = len(res.errors)
     with transaction.atomic():
-        for reg, name, sector, contact, email, phone, reg_at, extra in parsed:
+        for reg, name, sector, contact, email, phone, reg_at, cofounders, extra in parsed:
             obj = Startup.objects.filter(event=event, registration_id__iexact=reg).first()
             fields = dict(name=name, sector=sector, contact_name=contact, email=email, phone=phone, registered_at=reg_at)
             if obj:
                 _set_if_given(obj, fields)
-                obj.extra = {**obj.extra, **extra}
+                obj.extra = {k: val for k, val in {**obj.extra, **extra}.items() if not COFOUNDER_COL.match(k)}
+                if cofounders:  # a file without co-founder columns keeps the stored list
+                    obj.cofounders = cofounders
                 obj.save()
                 res.updated += 1
             else:
-                Startup.objects.create(event=event, registration_id=reg, extra=extra,
+                Startup.objects.create(event=event, registration_id=reg, extra=extra, cofounders=cofounders,
                                        **{k: val for k, val in fields.items() if val is not None})
                 res.created += 1
     res.committed = True
