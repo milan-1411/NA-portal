@@ -1,0 +1,47 @@
+{% extends "base.html" %}{% block title %}Startup QR codes{% endblock %}
+{% block content %}
+<h1 class="h3">Startup QR codes</h1>
+<p class="text-muted">Every startup has its own QR code with a long random token (no personal details inside). The registration desk scans it to check the startup in. If a code is shared by mistake, issue a new one from the startup's page.</p>
+<div class="row g-2 mb-3 stat-row">
+  <div class="col-6 col-md"><div class="stat"><div class="v">{{ stats.total }}</div><div class="l">Startups</div></div></div>
+  <div class="col-6 col-md"><div class="stat"><div class="v">{{ stats.with_email }}</div><div class="l">With email</div></div></div>
+  <div class="col-6 col-md"><div class="stat accent"><div class="v">{{ stats.emailed }}</div><div class="l">QR emailed</div></div></div>
+  <div class="col-6 col-md"><div class="stat"><div class="v">{{ stats.pending }}</div><div class="l">Still to email</div></div></div>
+  <div class="col-6 col-md"><div class="stat"><div class="v">{{ stats.no_email }}</div><div class="l">No email address</div></div></div>
+</div>
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="card card-body mb-3">
+      <h2 class="h6">Download</h2>
+      <p class="small text-muted mb-2">A zip with one PNG per startup (named by registration ID) and an index.csv with names and emails, for printing or your own mail merge.</p>
+      <a class="btn btn-primary" href="?download=zip">Download all QR codes (.zip)</a>
+      <p class="small text-muted mt-2 mb-0">Single codes: open a startup in the Startup Directory.</p>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card card-body mb-3">
+      <h2 class="h6">Email the QR codes</h2>
+      {% if email_ready %}
+        <p class="small text-muted">Sending with <strong>{{ provider }}</strong> from <strong>{{ from_email }}</strong>. Send a test to yourself first. Emails go out in batches so the page doesn't time out; press again until “Still to email” is 0.</p>
+        <form method="post" class="d-flex gap-2 mb-2">{% csrf_token %}<input type="hidden" name="op" value="test">
+          <input name="to" type="email" class="form-control" placeholder="your@email.com" required>
+          <button class="btn btn-outline-primary text-nowrap">Send test</button></form>
+        <form method="post" class="d-flex gap-2" data-confirm="Email QR codes to the next startups that have not received one?">{% csrf_token %}<input type="hidden" name="op" value="batch">
+          <select name="size" class="form-select w-auto"><option>25</option><option>50</option><option>100</option></select>
+          <button class="btn btn-success flex-fill" {% if not stats.pending %}disabled{% endif %}>Email next batch ({{ stats.pending }} left)</button></form>
+      {% else %}
+        <div class="alert alert-warning small mb-0">
+          Email is not set up yet, so nothing can be sent. In Railway, open the app service → <strong>Variables</strong> and add:<br>
+          <code>EMAIL_PROVIDER=resend</code>, <code>RESEND_API_KEY=…</code> and <code>DEFAULT_FROM_EMAIL=Networking Arena &lt;arena@yourdomain.com&gt;</code><br>
+          (Railway blocks normal SMTP on Trial/Hobby plans; Resend works over HTTPS.) Or use <code>EMAIL_PROVIDER=smtp</code> with <code>EMAIL_HOST</code>, <code>EMAIL_PORT</code>, <code>EMAIL_HOST_USER</code>, <code>EMAIL_HOST_PASSWORD</code> on Railway Pro.
+          Until then, use the zip download.
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% if no_email_list %}
+<h2 class="h6 mt-2">Startups without an email address</h2>
+<div class="small">{% for s in no_email_list %}<a href="{% url 'admin_startup' s.pk %}">{{ s.registration_id }} {{ s.name }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</div>
+{% endif %}
+{% endblock %}

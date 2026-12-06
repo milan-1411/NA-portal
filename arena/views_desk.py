@@ -1,25 +1,98 @@
-"""Registration & Waiting Area Portal, plus the public investor QR check-in."""
+"""Registration Portal (QR scanner + startup check-in) and the public investor check-in pages."""
 from django.db.models import Q
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from accounts.permissions import desk_required, staff_required
+from accounts.permissions import desk_required
 from directory.models import Investor, Startup
 from events.models import Event, Table
 
 from . import services as svc
 from .models import InvestorCheckIn, StartupCheckIn
-from .views_common import NoEvent, active_event, confirmed, get_table, no_event_page, perform, view_slot
+from .views_common import NoEvent, active_event, no_event_page, view_slot
+
+
+# ---------------------------------------------------------------- Registration Portal
 
 
 @desk_required
 def checkin_page(request):
+    """The registration desk screen: camera QR scanner, with manual search as a backup."""
+    try:
+        event = active_event()
+    except NoEvent:
+        return no_event_page(request)
+    return render(request, "desk/checkin.html", {"slot": view_slot(request, event), "section": "checkin"})
+
+
+def _result_ctx(slot, startup, message=None, level=None):
+    entry = StartupCheckIn.objects.filter(slot=slot, startup=startup).select_related(
+        "current_session__table", "current_session__investor").first() if slot and startup else None
+    position = None
+    if entry and entry.status == StartupCheckIn.Status.WAITING:
+        position = next((e.position for e in svc.waitlist(slot) if e.pk == entry.pk), None)
+    return {"slot": slot, "startup": startup, "entry": entry, "position": position,
+            "message": message, "level": level,
+            "display_status": svc.startup_display_status(startup, entry) if startup else None}
+
+
+@desk_required
+def scan_lookup(request):
+    """Identify a startup from a scanned QR code (or a manual pick) and show its details."""
+    event = active_event()
+    slot = view_slot(request, event)
+    if request.GET.get("startup"):
+        startup = Startup.objects.filter(event=event, pk=request.GET["startup"]).select_related("sector").first()
+    else:
+        startup = svc.startup_from_scan(event, request.GET.get("code", ""))
+    if not startup:
+        return render(request, "desk/_scan_result.html", {
+            "message": "QR code not recognised. It does not belong to a registered startup. "
+                       "Use the manual search below.", "level": "danger"})
+    ctx = _result_ctx(slot, startup)
+    if ctx["entry"]:
+        ctx.update(message=f"Already checked in at {ctx['entry'].checked_in_at:%H:%M}. No new check-in was made.",
+                   level="warning")
+    return render(request, "desk/_scan_result.html", ctx)
+
+
+@desk_required
+def scan_token(request, token):
+    """Opened when desk staff scan a startup QR with a phone's normal camera app."""
     try:
         event = active_event()
     except NoEvent:
         return no_event_page(request)
     slot = view_slot(request, event)
-    return render(request, "desk/checkin.html", {"slot": slot, "section": "checkin"})
+    startup = Startup.objects.filter(event=event, qr_token=token).select_related("sector").first()
+    if startup:
+        ctx = _result_ctx(slot, startup)
+        if ctx["entry"]:
+            ctx.update(message=f"Already checked in at {ctx['entry'].checked_in_at:%H:%M}.", level="warning")
+    else:
+        ctx = {"message": "QR code not recognised. It does not belong to a registered startup.", "level": "danger"}
+    return render(request, "desk/scan_page.html", {**ctx, "section": "checkin", "slot": slot})
+
+
+@desk_required
+@require_POST
+def checkin_startup(request, startup_id):
+    """Confirm check-in. Creates the check-in record and puts the startup on the waiting list."""
+    event = active_event()
+    slot = view_slot(request, event)
+    startup = get_object_or_404(Startup.objects.select_related("sector"), pk=startup_id, event=event)
+    try:
+        if not slot:
+            raise svc.ArenaError("No current slot. Ask an admin to set it.")
+        svc.checkin_startup(slot, startup.id, request.user)
+        ctx = _result_ctx(slot, startup)
+        ctx.update(message=f"Checked in. {startup.name} is on the waiting list at position {ctx['position']}.",
+                   level="success", just_checked_in=True)
+    except svc.ArenaError as e:
+        ctx = _result_ctx(slot, startup, str(e), "warning")
+    if request.headers.get("HX-Request"):
+        return render(request, "desk/_scan_result.html", ctx)
+    return render(request, "desk/scan_page.html", {**ctx, "section": "checkin"})
 
 
 @desk_required
@@ -40,101 +113,89 @@ def startup_search(request):
 
 
 @desk_required
-@require_POST
-def checkin_startup(request, startup_id):
-    event = active_event()
-    slot = view_slot(request, event)
-
-    def go():
-        if not slot:
-            raise svc.ArenaError("No current slot. Ask an admin to set it.")
-        return svc.checkin_startup(slot, startup_id, request.user)
-
-    def ok(entry):
-        pos = next((e.position for e in svc.waitlist(slot) if e.pk == entry.pk), "?")
-        return f"{entry.startup.name} checked in. Queue position {pos}."
-
-    return perform(request, go, ok, "desk_checkin")
-
-
-@staff_required
 def queue_page(request):
     try:
         event = active_event()
     except NoEvent:
         return no_event_page(request)
-    return render(request, "desk/queue.html", {"slot": view_slot(request, event), "section": "queue",
-                                               "tables": Table.objects.filter(event=event, is_active=True)})
+    return render(request, "desk/queue.html", {"slot": view_slot(request, event), "section": "queue"})
 
 
-@staff_required
+@desk_required
 def queue_partial(request):
     event = active_event()
     slot = view_slot(request, event)
-    entries = []
-    if slot:
-        svc.expire_stale_calls(slot)
-        entries = svc.waitlist(slot, include_in_session=request.GET.get("all") == "1")
-    return render(request, "partials/waitlist_table.html", {
-        "entries": entries, "mode": "desk", "tables": Table.objects.filter(event=event, is_active=True)})
+    entries = svc.waitlist(slot, include_in_session=request.GET.get("all") == "1") if slot else []
+    return render(request, "partials/waitlist_table.html", {"entries": entries, "mode": "desk"})
 
 
-@staff_required
-@require_POST
-def mark_called(request, entry_id):
-    event = active_event()
-    table = get_table(event, request.POST.get("table_number")) if request.POST.get("table_number") else None
-    status = request.POST.get("status")
-    if status == "waiting":
-        return perform(request, lambda: svc.release_call(entry_id, request.user), "Back to Waiting.", "desk_queue")
-    return perform(
-        request,
-        lambda: svc.call_startup(entry_id, table, request.user, dispatched=status == "dispatched", confirm=confirmed(request)),
-        lambda e: f"{e.startup.name}: {e.get_queue_status_display()}" + (f" for {e.called_for_table}" if e.called_for_table else ""),
-        "desk_queue")
+# ---------------------------------------------------------------- Investor check-in: one common QR code
 
 
-# ---------------------------------------------------------------- public QR check-in (no login)
+def investor_checkin(request):
+    """Public page behind the common investor QR code: name + table number."""
+    event = Event.active()
+    slot = view_slot(request, event) if event else None
+    ctx = {"event": event, "slot": slot, "name": "", "table_number": ""}
+    if not slot:
+        ctx["error"] = "Check-in is not open right now. Please ask an organizer."
+        return render(request, "public/investor_checkin.html", ctx)
+    if request.method != "POST":
+        return render(request, "public/investor_checkin.html", ctx)
+
+    name = request.POST.get("name", "").strip()[:200]
+    table_number = request.POST.get("table_number", "").strip()[:6]
+    ctx.update(name=name, table_number=table_number)
+    if not name or not table_number:
+        ctx["error"] = "Please enter your registered name and your table number."
+        return render(request, "public/investor_checkin.html", ctx)
+
+    investor = None
+    if request.POST.get("investor"):
+        investor = Investor.objects.filter(event=event, is_active=True, pk=request.POST["investor"]).first()
+    if not investor:
+        investor, choices = svc.find_investor_by_name(event, name)
+        if not investor:
+            if choices and all(" ".join(c.full_name.split()).lower() == " ".join(name.split()).lower() for c in choices):
+                ctx.update(choices=choices, choose_reason="same_name")
+            elif choices:
+                ctx.update(choices=choices, choose_reason="suggest",
+                           error=f"We couldn't find “{name}” exactly. Is it one of these?")
+            else:
+                ctx["error"] = (f"We couldn't find “{name}” in the investor list. Please type your name as "
+                                "registered, or ask an organizer.")
+            return render(request, "public/investor_checkin.html", ctx)
+
+    if event.investor_checkin_requires_phone and investor.phone_last4:
+        given = request.POST.get("phone4")
+        if given is None or given.strip() != investor.phone_last4:
+            ctx.update(picked=investor, ask_phone=True)
+            if given is not None:
+                ctx["error"] = "Those digits don't match our records. Please try again or ask an organizer."
+            return render(request, "public/investor_checkin.html", ctx)
+
+    try:
+        ci = svc.investor_checkin_at_number(slot, table_number, investor.id, None, InvestorCheckIn.Method.QR)
+    except svc.ArenaError as e:
+        ctx.update(error=str(e), picked=investor)
+        return render(request, "public/investor_checkin.html", ctx)
+    return render(request, "public/qr_done.html", {"table": ci.table, "slot": slot, "investor": investor,
+                                                     "event": event, "prefs": investor.ordered_preferences()})
+
+
+# ---------------------------------------------------------------- old per-table QR links (still work)
 
 
 def qr_checkin(request, token):
+    """Older per-table QR codes keep working: they open the common form with the table filled in."""
     table = get_object_or_404(Table.objects.select_related("event"), qr_token=token, is_active=True)
     event = table.event
     slot = view_slot(request, event) if event.is_active else None
-    ctx = {"table": table, "slot": slot, "event": event}
+    ctx = {"event": event, "slot": slot, "name": "", "table_number": str(table.number)}
     if not slot:
         ctx["error"] = "Check-in is not open right now. Please ask an organizer."
-        return render(request, "public/qr_checkin.html", ctx)
-    current = InvestorCheckIn.objects.filter(slot=slot, table=table, is_active=True).select_related("investor").first()
-    ctx["current"] = current
-    q = request.GET.get("q", "").strip()
-    if len(q) >= 2:
-        ctx["q"] = q
-        ctx["matches"] = Investor.objects.filter(event=event, is_active=True, full_name__icontains=q).order_by("full_name")[:10]
-    pick = request.GET.get("investor")
-    if pick:
-        ctx["picked"] = Investor.objects.filter(event=event, is_active=True, pk=pick).first()
-    return render(request, "public/qr_checkin.html", ctx)
+    return render(request, "public/investor_checkin.html", ctx)
 
 
-@require_POST
 def qr_checkin_submit(request, token):
-    table = get_object_or_404(Table.objects.select_related("event"), qr_token=token, is_active=True)
-    event = table.event
-    slot = view_slot(request, event)
-    investor = Investor.objects.filter(event=event, is_active=True, pk=request.POST.get("investor")).first()
-    ctx = {"table": table, "slot": slot, "event": event, "picked": investor}
-    if not slot or not investor:
-        ctx["error"] = "Please choose your name again."
-        return render(request, "public/qr_checkin.html", ctx)
-    if event.investor_checkin_requires_phone and investor.phone_last4:
-        if request.POST.get("phone4", "").strip() != investor.phone_last4:
-            ctx["error"] = "Those digits don't match our records. Please try again or ask an organizer."
-            return render(request, "public/qr_checkin.html", ctx)
-    try:
-        svc.investor_checkin(slot, table, investor.id, None, InvestorCheckIn.Method.QR)
-    except svc.ArenaError as e:
-        ctx["error"] = str(e)
-        return render(request, "public/qr_checkin.html", ctx)
-    return render(request, "public/qr_done.html", {"table": table, "slot": slot, "investor": investor, "event": event,
-                                                     "prefs": investor.ordered_preferences()})
+    return redirect("investor_checkin")

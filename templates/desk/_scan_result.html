@@ -1,0 +1,40 @@
+{# Result of a scan, a manual pick, or a confirm. #}
+{% if message %}
+  <div class="alert alert-{{ level|default:'info' }} fs-5 mb-3 scan-alert" role="status">
+    {% if level == 'success' %}✓ {% elif level == 'danger' %}✕ {% elif level == 'warning' %}! {% endif %}{{ message }}
+  </div>
+{% endif %}
+{% if startup %}
+<div class="card shadow-sm">
+  <div class="card-body p-4">
+    <div class="d-flex justify-content-between align-items-start gap-2">
+      <div>
+        <div class="text-muted small">{{ startup.registration_id }}</div>
+        <div class="fs-3 fw-semibold">{{ startup.name }}</div>
+        <div class="text-muted">{{ startup.sector }}{% if startup.contact_name %} · {{ startup.contact_name }}{% endif %}</div>
+        {% if startup.email %}<div class="small text-muted">{{ startup.email }}</div>{% endif %}
+      </div>
+      <div class="text-end">
+        <div class="small text-muted">Current status</div>
+        <div class="fs-5 fw-semibold">{{ display_status }}</div>
+        <div class="small text-muted">{{ startup.rounds_completed }} of 2 rounds completed</div>
+      </div>
+    </div>
+    <hr>
+    {% if entry %}
+      <div class="row text-center">
+        <div class="col"><div class="small text-muted">Checked in</div><div class="fs-5">{{ entry.checked_in_at|time:"H:i" }}</div></div>
+        <div class="col"><div class="small text-muted">Queue position</div><div class="fs-5">{{ position|default:"–" }}</div></div>
+        <div class="col"><div class="small text-muted">Table</div><div class="fs-5">{{ entry.current_session.table.number|default:"–" }}</div></div>
+      </div>
+    {% elif startup.status == 'active' and slot %}
+      <form method="post" action="{% url 'desk_checkin_startup' startup.pk %}" hx-post="{% url 'desk_checkin_startup' startup.pk %}" hx-target="#scan-result" hx-disabled-elt="button">{% csrf_token %}
+        <button class="btn btn-success btn-lg w-100 py-3 fs-4" id="confirm-checkin">Confirm check-in</button>
+      </form>
+    {% else %}
+      <div class="alert alert-secondary mb-0">This startup cannot be checked in ({{ startup.get_status_display }}). An admin can restore it if needed.</div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+<div class="d-grid mt-3"><button type="button" class="btn btn-outline-primary btn-lg" onclick="window.arenaScanNext && window.arenaScanNext()">Scan next startup</button></div>

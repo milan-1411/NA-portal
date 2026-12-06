@@ -1,4 +1,6 @@
 """Event-wide people records: investors/mentors and startups."""
+import secrets
+
 from django.db import models
 from django.db.models import Q
 from django.db.models.functions import Lower
@@ -52,6 +54,11 @@ class InvestorSectorPreference(models.Model):
         ]
 
 
+def new_qr_token():
+    """A random, unguessable token for a startup's personal QR code (about 190 bits)."""
+    return secrets.token_urlsafe(24)
+
+
 class Startup(models.Model):
     """Event-wide startup record. Round count and history persist across slots."""
 
@@ -70,6 +77,9 @@ class Startup(models.Model):
     phone = models.CharField(max_length=30, blank=True)
     extra = models.JSONField(default=dict, blank=True)
     registered_at = models.DateTimeField(null=True, blank=True, help_text="Registration time from the import.")
+    qr_token = models.CharField(max_length=64, unique=True, default=new_qr_token, editable=False,
+                                help_text="Secret token inside the startup's personal QR code.")
+    qr_emailed_at = models.DateTimeField(null=True, blank=True, help_text="When the QR code was last emailed.")
     rounds_completed = models.PositiveSmallIntegerField(default=0)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
     exited_at = models.DateTimeField(null=True, blank=True)

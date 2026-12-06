@@ -29,6 +29,12 @@ Daphne on Railway's `$PORT`. HTTP and WebSockets both go through the same servic
    `https://arena-production.up.railway.app`. The app trusts that address automatically.
 6. Press **Deploy** (or wait for the automatic redeploy). Open the address and log in as `admin`.
 
+## Email for startup QR codes (optional)
+
+Add to the app service variables: `EMAIL_PROVIDER=resend`, `RESEND_API_KEY=<key from resend.com>`,
+`DEFAULT_FROM_EMAIL=Networking Arena <arena@yourdomain.com>`. Railway blocks SMTP on Trial and Hobby
+plans, which is why Resend (HTTPS) is used. Then use Admin → Startups → Startup QR codes.
+
 ## Notes
 
 - `DJANGO_DEBUG` is off automatically on Railway. `ALLOWED_HOSTS` and CSRF origins include the

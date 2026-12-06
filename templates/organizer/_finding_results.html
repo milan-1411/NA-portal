@@ -1,5 +1,7 @@
 {% if not table %}
   <div class="alert alert-warning">Table {{ table_no }} does not exist.</div>
+{% elif not_mine %}
+  <div class="alert alert-warning">Table {{ table.number }} is not one of your tables. Choose one of your tables above.</div>
 {% elif not checkin %}
   <div class="alert alert-warning">No investor is checked in at Table {{ table.number }} yet.</div>
 {% else %}
@@ -20,10 +22,10 @@
     </div>
     {% if entries %}
     <div class="table-responsive"><table class="table table-sm align-middle arena-table">
-      <thead><tr><th>Queue #</th><th>Startup</th><th>Rounds</th><th>Status</th><th>Previous investor</th><th>Registered</th><th class="text-end"></th></tr></thead>
+      <thead><tr><th>Queue #</th><th>Startup</th><th>Rounds completed</th><th>Current status</th><th>Previous investor</th><th>Registered</th><th class="text-end"></th></tr></thead>
       <tbody>
       {% for e in entries %}
-        <tr class="{% if e.queue_status != 'waiting' %}row-{{ e.queue_status }}{% endif %}">
+        <tr>
           <td class="fw-bold fs-5">{{ e.position }}</td>
           <td><div class="fw-semibold">{{ e.startup.name }}</div><div class="small text-muted">{{ e.startup.registration_id }} · {{ e.startup.sector }}</div></td>
           <td>{{ e.startup.rounds_completed }}</td>
@@ -31,10 +33,7 @@
           <td class="small">{{ e.previous_investor.full_name|default:"–" }}</td>
           <td class="small text-muted">{{ e.startup.registered_at|date:"d M H:i"|default:"–" }}</td>
           <td class="text-end text-nowrap">
-            <form method="post" action="{% url 'org_call' e.pk %}" class="d-inline">{% csrf_token %}
-              <input type="hidden" name="table_id" value="{{ table.pk }}">
-              <input type="hidden" name="next" value="{% url 'org_finding' %}?table={{ table.number }}">
-              <button class="btn btn-sm btn-outline-primary">Call for T{{ table.number }}</button></form>
+
             {% if is_mine and not active %}
             <form method="post" action="{% url 'org_start_session' %}" class="d-inline" data-confirm="Start a session: {{ e.startup.name }} at Table {{ table.number }}?">{% csrf_token %}
               <input type="hidden" name="table_id" value="{{ table.pk }}">

@@ -1,0 +1,38 @@
+{% extends "public/base.html" %}
+{% block heading %}<div class="display-6 fw-bold">Investor check-in</div>{% endblock %}
+{% block content %}
+{% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+{% if slot %}
+<form method="post" class="card shadow-sm"><div class="card-body p-4">{% csrf_token %}
+  {% if choices %}
+    <input type="hidden" name="name" value="{{ name }}">
+    <input type="hidden" name="table_number" value="{{ table_number }}">
+    <p class="fs-5 mb-2">{% if choose_reason == 'same_name' %}More than one investor is registered as “{{ name }}”. Please choose yours:{% else %}Please choose your name:{% endif %}</p>
+    <div class="list-group mb-3">
+      {% for inv in choices %}
+        <button name="investor" value="{{ inv.pk }}" class="list-group-item list-group-item-action py-3 text-start">
+          <div class="fw-semibold">{{ inv.full_name }}</div>
+          <div class="small text-muted">{{ inv.designation }}{% if inv.organization %}, {{ inv.organization }}{% endif %}</div>
+        </button>
+      {% endfor %}
+    </div>
+    <a class="btn btn-link w-100" href="{% url 'investor_checkin' %}">None of these — start again</a>
+  {% elif ask_phone %}
+    <input type="hidden" name="name" value="{{ name }}"><input type="hidden" name="table_number" value="{{ table_number }}">
+    <input type="hidden" name="investor" value="{{ picked.pk }}">
+    <div class="fs-5 fw-semibold">{{ picked.full_name }}</div>
+    <div class="text-muted mb-3">Table {{ table_number }}</div>
+    <label class="form-label">Last 4 digits of your registered phone number</label>
+    <input name="phone4" class="form-control form-control-lg mb-3" inputmode="numeric" maxlength="4" required autofocus>
+    <button class="btn btn-success btn-lg w-100">Check in</button>
+  {% else %}
+    <label class="form-label fs-5" for="name">Your registered name</label>
+    <input id="name" name="name" value="{{ name }}" class="form-control form-control-lg mb-3" autocomplete="name" required minlength="2" {% if not name %}autofocus{% endif %}>
+    <label class="form-label fs-5" for="table_number">Your table number</label>
+    <input id="table_number" name="table_number" value="{{ table_number }}" class="form-control form-control-lg mb-4" inputmode="numeric" pattern="[0-9]*" required>
+    <button class="btn btn-success btn-lg w-100">Check in</button>
+    <p class="text-muted small mt-3 mb-0">Your designation, organization and sector preferences come from the investor list automatically.</p>
+  {% endif %}
+</div></form>
+{% endif %}
+{% endblock %}

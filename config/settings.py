@@ -57,6 +57,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "accounts.middleware.ForcePasswordChangeMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -166,3 +167,27 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "plain"}},
     "root": {"handlers": ["console"], "level": env("LOG_LEVEL", "INFO")},
 }
+
+# ---------------------------------------------------------------- Email (startup QR codes)
+# EMAIL_PROVIDER=resend  -> sends through Resend's HTTPS API (works on Railway Hobby/Trial,
+#                           which block SMTP). Needs RESEND_API_KEY.
+# EMAIL_PROVIDER=smtp    -> normal SMTP (EMAIL_HOST, EMAIL_PORT, EMAIL_HOST_USER,
+#                           EMAIL_HOST_PASSWORD, EMAIL_USE_TLS). Railway allows SMTP on Pro only.
+# not set                -> emails are only written to the log; nothing is sent.
+EMAIL_PROVIDER = env("EMAIL_PROVIDER", "").strip().lower()
+if EMAIL_PROVIDER == "resend":
+    EMAIL_BACKEND = "arena.email_backends.ResendBackend"
+elif EMAIL_PROVIDER == "smtp":
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+RESEND_API_KEY = env("RESEND_API_KEY", "")
+EMAIL_HOST = env("EMAIL_HOST", "localhost")
+EMAIL_PORT = int(env("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+EMAIL_TIMEOUT = 20
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "Networking Arena <no-reply@example.com>")
+# Public address of the site, used inside QR codes and emails. Defaults to the Railway domain.
+SITE_URL = env("SITE_URL", f"https://{_railway_domain}" if _railway_domain else "").rstrip("/")

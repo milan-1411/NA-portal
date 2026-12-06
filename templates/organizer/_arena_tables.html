@@ -1,7 +1,7 @@
 {% if not states %}
   <div class="alert alert-light border text-center py-5">
-    <div class="fs-5">You have no tables yet for this slot.</div>
-    <div class="text-muted">Type your table numbers above (for example 7, 8, 10) and press Add.</div>
+    <div class="fs-5">No tables are assigned to you for this slot yet.</div>
+    <div class="text-muted">Please ask the admin to assign your tables. They will appear here automatically.</div>
   </div>
 {% endif %}
 <div class="row g-3">
@@ -12,8 +12,7 @@
         <span class="table-no">Table {{ st.table.number }}</span>
         <span>
           <span class="badge status-badge">{{ st.status_label }}</span>
-          <form method="post" action="{% url 'org_remove_table' st.table.pk %}" class="d-inline" data-confirm="Remove Table {{ st.table.number }} from your list?">{% csrf_token %}
-            <button class="btn btn-sm btn-link text-muted p-0 ms-2" title="Remove from my tables">✕</button></form>
+
         </span>
       </div>
       <div class="card-body">
@@ -30,7 +29,7 @@
           <div class="d-flex justify-content-between align-items-center">
             <div>
               <div class="fw-semibold fs-5">{{ s.startup.name }}</div>
-              <div class="text-muted">{{ s.startup.sector }} · <strong>Round {{ s.round_number }}</strong> · in progress</div>
+              <div class="text-muted">{{ s.startup.sector }} · <span class="badge text-bg-warning">ROUND_{{ s.round_number }}</span> in progress</div>
             </div>
             <div class="timer-big">{% include "partials/timer.html" %}</div>
           </div>

@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block title %}Startups{% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
-  <h1 class="h3 mb-0">Startups <span class="text-muted fs-6">{{ page.paginator.count }}</span></h1>
+  <h1 class="h3 mb-0">Startup Directory <span class="text-muted fs-6">{{ page.paginator.count }}</span></h1>
   <div class="d-flex gap-2">
     <a class="btn btn-outline-primary" href="{% url 'admin_import' 'startups' %}">Import</a>
     <a class="btn btn-primary text-nowrap" href="{% url 'admin_startup_new' %}">Add startup</a>

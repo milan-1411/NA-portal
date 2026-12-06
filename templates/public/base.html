@@ -1,7 +1,7 @@
 {% load static %}<!DOCTYPE html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Investor check-in · {{ table }}</title>
+<title>Investor check-in{% if table %} · {{ table }}{% endif %}</title>
 <link href="{% static 'vendor/bootstrap.min.css' %}" rel="stylesheet">
 <link href="{% static 'css/arena.css' %}" rel="stylesheet">
   <link rel="icon" href="data:,">
@@ -9,7 +9,7 @@
 <div class="container py-4" style="max-width:32rem">
   <div class="text-center mb-4">
     <div class="text-muted small">{{ event.name }}</div>
-    <div class="display-5 fw-bold">{{ table }}</div>
+    {% block heading %}<div class="display-5 fw-bold">{{ table }}</div>{% endblock %}
     {% if slot %}<div class="text-muted">{{ slot.label }}</div>{% endif %}
   </div>
   {% block content %}{% endblock %}

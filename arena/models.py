@@ -57,16 +57,22 @@ class OrganizerAssignment(models.Model):
 
 
 class StartupCheckIn(models.Model):
-    """A startup's check-in for one slot. Doubles as its waiting-list entry for that slot."""
+    """A startup's check-in for one slot. Doubles as its waiting-list entry for that slot.
 
-    class QueueStatus(models.TextChoices):
-        WAITING = "waiting", "Waiting"
-        CALLED = "called", "Called"
-        DISPATCHED = "dispatched", "Dispatched"
-        IN_SESSION = "in_session", "In session"
-        DONE = "done", "Done for this slot"  # completed both rounds, exited or removed
+    `status` is the startup's current mentorship status in this slot. The number of completed
+    rounds is kept separately on Startup.rounds_completed (event-wide), and every meeting is kept
+    in MentorshipSession, so previous investors and tables are never lost.
+    """
 
-    WAITLIST_STATUSES = (QueueStatus.WAITING, QueueStatus.CALLED, QueueStatus.DISPATCHED)
+    class Status(models.TextChoices):
+        WAITING = "waiting", "WAITING"
+        ROUND_1 = "round_1", "ROUND_1"  # in its first session right now
+        ROUND_2 = "round_2", "ROUND_2"  # in its second session right now
+        COMPLETED = "completed", "COMPLETED"  # both rounds done; left the arena
+        EXITED = "exited", "EXITED"  # left early or removed by an admin
+
+    WAITLIST_STATUSES = (Status.WAITING,)
+    IN_SESSION_STATUSES = (Status.ROUND_1, Status.ROUND_2)
 
     slot = models.ForeignKey("events.EventSlot", on_delete=models.CASCADE, related_name="startup_checkins")
     startup = models.ForeignKey("directory.Startup", on_delete=models.CASCADE, related_name="checkins")
@@ -74,21 +80,22 @@ class StartupCheckIn(models.Model):
     checked_in_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
-    queue_status = models.CharField(max_length=20, choices=QueueStatus.choices, default=QueueStatus.WAITING)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.WAITING)
+    # The session the startup is in now (its table and investor), if any.
+    current_session = models.ForeignKey(
+        "arena.MentorshipSession", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
     # FIFO key inside a priority group. Set to check-in time; reset to "now" after Round 1 so the
     # startup goes to the back of the one-round group. Admin reordering swaps keys.
     queue_key = models.DateTimeField(default=timezone.now)
-    called_for_table = models.ForeignKey(
-        "events.Table", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
-    )
-    called_at = models.DateTimeField(null=True, blank=True)
-    called_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
-    )
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["slot", "startup"], name="one_checkin_per_startup_per_slot")]
-        indexes = [models.Index(fields=["slot", "queue_status", "queue_key"])]
+        indexes = [models.Index(fields=["slot", "status", "queue_key"], name="checkin_slot_status_idx")]
+
+    @property
+    def in_session(self):
+        return self.status in self.IN_SESSION_STATUSES
 
 
 class MentorshipSession(models.Model):
@@ -180,7 +187,7 @@ class ActivityLog(models.Model):
         INVESTOR_CHECKIN = "investor_checkin", "Investor check-in"
         INVESTOR_TABLE = "investor_table", "Investor-table assignment"
         STARTUP_CHECKIN = "startup_checkin", "Startup check-in"
-        STARTUP_CALLED = "startup_called", "Startup called / dispatched"
+        STARTUP_CALLED = "startup_called", "Startup called / dispatched (old)"
         SESSION_STARTED = "session_started", "Session started"
         SESSION_EXTENDED = "session_extended", "Session extended"
         SESSION_ENDED = "session_ended", "Session ended"
@@ -195,6 +202,9 @@ class ActivityLog(models.Model):
         TABLE_ATTENTION = "table_attention", "Table attention"
         IMPORT = "import", "Data import"
         SLOT_SWITCHED = "slot_switched", "Slot switched"
+        CHECKIN_CORRECTED = "checkin_corrected", "Check-in corrected"
+        QR_EMAILED = "qr_emailed", "Startup QR emailed"
+        ACCOUNT = "account", "Staff account change"
 
     event = models.ForeignKey("events.Event", on_delete=models.CASCADE, related_name="activity")
     slot = models.ForeignKey("events.EventSlot", null=True, blank=True, on_delete=models.SET_NULL)

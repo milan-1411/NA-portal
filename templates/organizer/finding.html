@@ -5,8 +5,8 @@
     <div class="text-muted">Shows eligible startups in the investor's preferred sectors. You decide whom to call.</div></div>
   <form method="get" class="d-flex gap-2 align-items-center">
     {% for t in my_tables %}<a class="btn btn-outline-dark {% if table_no == t.number|stringformat:'s' %}active{% endif %}" href="?table={{ t.number }}">T{{ t.number }}</a>{% endfor %}
-    <input name="table" value="{{ table_no }}" class="form-control form-control-lg" placeholder="Table no." style="width:8rem" inputmode="numeric" autofocus>
-    <button class="btn btn-primary btn-lg">Show</button>
+    {% if user.is_arena_admin %}<input name="table" value="{{ table_no }}" class="form-control form-control-lg" placeholder="Table no." style="width:8rem" inputmode="numeric" autofocus>
+    <button class="btn btn-primary btn-lg">Show</button>{% elif not my_tables %}<span class="text-muted">No tables assigned to you yet.</span>{% endif %}
   </form>
 </div>
 {% if table_no %}
@@ -15,6 +15,6 @@
   {% include "partials/live.html" with url=url topics="arena-waitlist, arena-tables" %}
   {% endwith %}
 {% else %}
-  <div class="alert alert-light border text-center py-5 fs-5">Enter a table number to see startups that match its investor.</div>
+  <div class="alert alert-light border text-center py-5 fs-5">Choose one of your tables to see startups that match its investor.</div>
 {% endif %}
 {% endblock %}

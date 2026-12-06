@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block title %}Startup check-in{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-lg-7">
+  <a href="{% url 'desk_checkin' %}" class="small">← Registration</a>
+  <div id="scan-result" class="mt-2">{% include "desk/_scan_result.html" %}</div>
+</div></div>
+<script>window.arenaScanNext = function () { location.href = "{% url 'desk_checkin' %}"; };</script>
+{% endblock %}

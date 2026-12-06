@@ -21,7 +21,7 @@ class BootstrapMixin:
 class EventForm(BootstrapMixin, forms.ModelForm):
     class Meta:
         model = Event
-        fields = ["name", "session_minutes", "extension_minutes", "tables_per_organizer", "called_timeout_minutes",
+        fields = ["name", "session_minutes", "extension_minutes", "tables_per_organizer",
                   "attention_overrun_minutes", "investor_checkin_requires_phone", "expected_startups",
                   "expected_investors"]
 
@@ -93,27 +93,57 @@ class StartupForm(BootstrapMixin, forms.ModelForm):
         return reg
 
 
+def generate_password():
+    """A random temporary password that is easy to read out (no 0/O, 1/l/I)."""
+    import secrets
+    alphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    raw = "".join(secrets.choice(alphabet) for _ in range(12))
+    return f"{raw[:4]}-{raw[4:8]}-{raw[8:]}"
+
+
 class StaffUserForm(BootstrapMixin, forms.ModelForm):
-    password = forms.CharField(widget=forms.PasswordInput, required=False,
-                               help_text="Leave empty to keep the current password.")
+    generate = forms.BooleanField(required=False, initial=True, label="Generate a temporary password for me",
+                                  help_text="It is shown once after saving. Give it to the person.")
+    password = forms.CharField(widget=forms.PasswordInput, required=False, label="Or set the password yourself",
+                               help_text="Leave both empty to keep the current password.")
 
     class Meta:
         model = get_user_model()
-        fields = ["username", "first_name", "last_name", "role", "phone", "is_active"]
+        fields = ["first_name", "last_name", "username", "role", "phone", "is_active", "must_change_password"]
+        labels = {"first_name": "First name", "last_name": "Last name", "is_active": "Account active (can log in)",
+                  "must_change_password": "Must change password at next login"}
 
-    def clean_password(self):
-        pw = self.cleaned_data.get("password")
-        if not self.instance.pk and not pw:
-            raise forms.ValidationError("Set a password for the new account.")
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            self.fields["generate"].initial = False
+            self.fields["generate"].label = "Reset: generate a new temporary password"
+        else:
+            self.fields["must_change_password"].initial = True
+            self.fields["role"].initial = "organizer"
+        self.generated_password = None
+
+    def clean(self):
+        data = super().clean()
+        pw = data.get("password")
+        if not self.instance.pk and not pw and not data.get("generate"):
+            raise forms.ValidationError("Generate a temporary password or set one for the new account.")
         if pw:
             from django.contrib.auth.password_validation import validate_password
-            validate_password(pw, self.instance)
-        return pw
+            try:
+                validate_password(pw, self.instance)
+            except forms.ValidationError as e:
+                self.add_error("password", e)
+        return data
 
     def save(self, commit=True):
         user = super().save(commit=False)
         if self.cleaned_data.get("password"):
             user.set_password(self.cleaned_data["password"])
+        elif self.cleaned_data.get("generate"):
+            self.generated_password = generate_password()
+            user.set_password(self.generated_password)
+            user.must_change_password = True
         if commit:
             user.save()
         return user

@@ -21,6 +21,20 @@
   {% if startup %}
   <div class="col-lg-7">
     <div class="card card-body mb-3">
+      <div class="d-flex gap-3 align-items-start">
+        <div class="qr-mini">{{ qr_svg|safe }}</div>
+        <div>
+          <h2 class="h6">Check-in QR code</h2>
+          <div class="small text-muted mb-2">{% if startup.qr_emailed_at %}Emailed {{ startup.qr_emailed_at|date:"d M H:i" }}{% else %}Not emailed yet{% endif %}{% if startup.email %} · {{ startup.email }}{% endif %}</div>
+          <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-sm btn-outline-primary" href="{% url 'admin_startup_qr_png' startup.pk %}">Download PNG</a>
+            {% if email_ready and startup.email %}<form method="post" action="{% url 'admin_startup_action' startup.pk %}">{% csrf_token %}<input type="hidden" name="op" value="email_qr"><button class="btn btn-sm btn-outline-success">{% if startup.qr_emailed_at %}Email again{% else %}Email QR code{% endif %}</button></form>{% endif %}
+            <form method="post" action="{% url 'admin_startup_action' startup.pk %}" data-confirm="Issue a new QR code? The old one will stop working.">{% csrf_token %}<input type="hidden" name="op" value="regen_qr"><button class="btn btn-sm btn-outline-danger">Issue new code</button></form>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card card-body mb-3">
       <h2 class="h6">Admin corrections</h2>
       <form method="post" action="{% url 'admin_startup_action' startup.pk %}" class="row g-2 mb-3" data-confirm="Change the round count? Lowering it voids later completed sessions.">{% csrf_token %}
         <input type="hidden" name="op" value="rounds">
@@ -62,7 +76,7 @@
     </div>
     <div class="card card-body mb-3">
       <h2 class="h6">Slot check-ins</h2>
-      {% for c in checkins %}<div class="small">{{ c.slot.label }}: checked in {{ c.checked_in_at|date:"d M H:i" }} · {{ c.get_queue_status_display }}</div>{% empty %}<div class="small text-muted">Not checked in to any slot.</div>{% endfor %}
+      {% for c in checkins %}<div class="small">{{ c.slot.label }}: checked in {{ c.checked_in_at|date:"d M H:i" }} · {{ c.get_status_display }}</div>{% empty %}<div class="small text-muted">Not checked in to any slot.</div>{% endfor %}
     </div>
     <div class="card card-body">
       <h2 class="h6">Activity</h2>

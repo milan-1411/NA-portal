@@ -37,9 +37,9 @@ class ArenaFixture:
         self.desk = User.objects.create_user("desk", password="x", role="desk")
         self.inv = [self.make_investor(f"Investor {i}", [self.fin, self.ai, self.mkt]) for i in range(4)]
         for t in self.tables[:2]:
-            svc.add_organizer_table(self.slot1, self.org, t, self.org)
+            svc.add_organizer_table(self.slot1, self.org, t, self.admin)
         for t in self.tables[2:]:
-            svc.add_organizer_table(self.slot1, self.org2, t, self.org2)
+            svc.add_organizer_table(self.slot1, self.org2, t, self.admin)
 
     def make_investor(self, name, sectors):
         inv = Investor.objects.create(event=self.event, full_name=name, organization="Fund")
@@ -90,7 +90,7 @@ class RulesTests(ArenaFixture, TestCase):
         a.refresh_from_db()
         self.assertEqual((a.rounds_completed, a.status), (2, Startup.Status.COMPLETED))
         self.assertEqual(self.names(), [])
-        self.assertEqual(StartupCheckIn.objects.get(startup=a).queue_status, "done")
+        self.assertEqual(StartupCheckIn.objects.get(startup=a).status, "completed")
 
     def test_never_meets_same_investor_twice_even_in_another_slot(self):
         a = self.startup(1)
@@ -99,7 +99,7 @@ class RulesTests(ArenaFixture, TestCase):
         svc.end_session(svc.start_session(self.slot1, self.tables[0], a.id, self.org).id, self.org)
         # Next slot: same investor at a different table
         svc.switch_slot(self.event, self.slot2, self.admin)
-        svc.add_organizer_table(self.slot2, self.org, self.tables[3], self.org)
+        svc.add_organizer_table(self.slot2, self.org, self.tables[3], self.admin)
         svc.investor_checkin(self.slot2, self.tables[3], self.inv[0].id)
         self.checkin(a, self.slot2)
         with self.assertRaisesMessage(svc.ArenaError, "cannot meet the same investor twice"):
@@ -249,14 +249,62 @@ class RulesTests(ArenaFixture, TestCase):
         svc.move_in_queue(entry_c.id, "down", self.admin)
         self.assertEqual(self.names(), ["S1", "S3", "S2"])
 
-    def test_called_expires_back_to_waiting(self):
+    def test_status_tracking_through_both_rounds(self):
         a = self.startup(1)
         e = self.checkin(a)
-        svc.call_startup(e.id, self.tables[0], self.org)
-        StartupCheckIn.objects.filter(pk=e.pk).update(called_at=timezone.now() - timedelta(minutes=30))
-        self.assertEqual(svc.expire_stale_calls(self.slot1), 1)
-        e.refresh_from_db()
-        self.assertEqual(e.queue_status, "waiting")
+        self.seat(0, 0)
+        self.seat(1, 1)
+        st = lambda: (StartupCheckIn.objects.get(pk=e.pk).status, Startup.objects.get(pk=a.pk).rounds_completed)
+        self.assertEqual(st(), ("waiting", 0))
+        s1 = svc.start_session(self.slot1, self.tables[0], a.id, self.org)
+        self.assertEqual(st(), ("round_1", 0))  # active round 1 is not a completed round
+        self.assertEqual(StartupCheckIn.objects.get(pk=e.pk).current_session, s1)
+        svc.end_session(s1.id, self.org)
+        self.assertEqual(st(), ("waiting", 1))
+        s2 = svc.start_session(self.slot1, self.tables[1], a.id, self.org)
+        self.assertEqual(st(), ("round_2", 1))
+        svc.cancel_session(s2.id, self.org)
+        self.assertEqual(st(), ("waiting", 1))
+        s2 = svc.start_session(self.slot1, self.tables[1], a.id, self.org)
+        svc.end_session(s2.id, self.org)
+        self.assertEqual(st(), ("completed", 2))
+        self.assertIsNone(StartupCheckIn.objects.get(pk=e.pk).current_session)
+
+    def test_only_admin_assigns_tables(self):
+        with self.assertRaises(svc.ArenaError):
+            svc.add_organizer_table(self.slot1, self.org, self.tables[2], self.org)
+        with self.assertRaises(svc.ArenaError):
+            svc.remove_organizer_table(self.slot1, self.org, self.tables[0], self.org)
+
+    def test_find_investor_by_name(self):
+        twin = self.make_investor("Investor 1", [self.fin])
+        inv, choices = svc.find_investor_by_name(self.event, "  investor   2 ")
+        self.assertEqual((inv, choices), (self.inv[2], []))
+        inv, choices = svc.find_investor_by_name(self.event, "Investor 1")
+        self.assertIsNone(inv)
+        self.assertEqual(set(choices), {self.inv[1], twin})
+        inv, choices = svc.find_investor_by_name(self.event, "Nobody Here")
+        self.assertEqual((inv, choices), (None, []))
+
+    def test_investor_checkin_by_table_number_and_new_slot(self):
+        svc.investor_checkin_at_number(self.slot1, "2", self.inv[0].id)
+        with self.assertRaisesMessage(svc.ArenaError, "does not exist"):
+            svc.investor_checkin_at_number(self.slot1, "99", self.inv[1].id)
+        # Next slot: fresh list, same investor checks in again without a new directory record
+        svc.investor_checkin_at_number(self.slot2, "3", self.inv[0].id)
+        self.assertEqual(InvestorCheckIn.objects.filter(investor=self.inv[0]).count(), 2)
+        self.assertEqual(Investor.objects.filter(full_name="Investor 0").count(), 1)
+
+    def test_startup_qr_token_lookup(self):
+        a = self.startup(1)
+        self.assertGreaterEqual(len(a.qr_token), 30)
+        self.assertEqual(svc.startup_from_scan(self.event, a.qr_token), a)
+        self.assertEqual(svc.startup_from_scan(self.event, f"https://x.test/d/s/{a.qr_token}/"), a)
+        self.assertIsNone(svc.startup_from_scan(self.event, a.qr_token[:-1] + "x"))
+        self.assertIsNone(svc.startup_from_scan(self.event, "NA1001"))
+        old = a.qr_token
+        svc.regenerate_startup_qr(a.id, self.admin)
+        self.assertIsNone(svc.startup_from_scan(self.event, old))
 
     def test_timer_overrun_flags_attention_but_never_ends(self):
         a = self.startup(1)
@@ -353,6 +401,9 @@ class ViewTests(ArenaFixture, TestCase):
                            ("admin_investors", []), ("admin_investor_edit", [self.inv[0].pk]), ("admin_startups", []),
                            ("admin_startup", [a.pk]), ("admin_waitlist", []), ("admin_waitlist_partial", []),
                            ("admin_staff", []), ("admin_setup", []), ("admin_activity", []), ("admin_sessions", []),
+                           ("admin_investor_checkins", []), ("admin_investor_qr", []), ("admin_startup_checkins", []),
+                           ("admin_startup_qr", []), ("admin_staff_new", []), ("desk_checkin", []), ("desk_queue", []),
+                           ("password_change", []),
                            ("admin_import", ["startups"]), ("org_arena_partial", []), ("org_waitlist_partial", []),
                            ("desk_queue_partial", []), ("api_state", [])]:
             r = self.c.get(reverse(name, args=args))
@@ -372,10 +423,78 @@ class ViewTests(ArenaFixture, TestCase):
         a.refresh_from_db()
         self.assertEqual(a.rounds_completed, 1)
 
-    def test_qr_checkin_flow(self):
-        t = self.tables[3]
-        url = reverse("qr_checkin", args=[t.qr_token])
-        self.assertContains(self.c.get(url + "?q=Investor"), "Investor 3")
-        r = self.c.post(reverse("qr_checkin_submit", args=[t.qr_token]), {"investor": self.inv[3].pk})
+    def test_common_investor_qr_checkin(self):
+        url = reverse("investor_checkin")
+        self.assertEqual(self.c.get(url).status_code, 200)
+        r = self.c.post(url, {"name": "investor 3", "table_number": "4"})
         self.assertContains(r, "You are checked in")
-        self.assertTrue(InvestorCheckIn.objects.filter(table=t, investor=self.inv[3], is_active=True).exists())
+        self.assertTrue(InvestorCheckIn.objects.filter(table=self.tables[3], investor=self.inv[3], is_active=True).exists())
+        r = self.c.post(url, {"name": "Investor 2", "table_number": "4"})
+        self.assertContains(r, "already has an investor")
+        r = self.c.post(url, {"name": "Investor 3", "table_number": "1"})
+        self.assertContains(r, "already checked in at Table 4")
+        r = self.c.post(url, {"name": "Someone Else", "table_number": "1"})
+        self.assertContains(r, "couldn")
+
+    def test_registration_scan_and_duplicate(self):
+        a = self.startup(1)
+        self.c.force_login(self.desk)
+        r = self.c.get(reverse("desk_scan_lookup"), {"code": f"https://site/d/s/{a.qr_token}/"})
+        self.assertContains(r, "Confirm check-in")
+        r = self.c.post(reverse("desk_checkin_startup", args=[a.pk]), HTTP_HX_REQUEST="true")
+        self.assertContains(r, "Checked in")
+        self.assertEqual(StartupCheckIn.objects.get(startup=a).status, "waiting")
+        r = self.c.get(reverse("desk_scan_lookup"), {"code": a.qr_token})
+        self.assertContains(r, "Already checked in")
+        r = self.c.post(reverse("desk_checkin_startup", args=[a.pk]), HTTP_HX_REQUEST="true")
+        self.assertContains(r, "already checked in")
+        self.assertEqual(StartupCheckIn.objects.filter(startup=a).count(), 1)
+        r = self.c.get(reverse("desk_scan_lookup"), {"code": "garbage-code-that-is-long-enough-123"})
+        self.assertContains(r, "not recognised")
+        self.assertEqual(self.c.get(reverse("desk_scan_token", args=[a.qr_token])).status_code, 200)
+
+    def test_organizer_cannot_reach_desk_or_admin_and_sees_own_tables_only(self):
+        self.c.force_login(self.org)
+        self.assertEqual(self.c.get(reverse("desk_checkin")).status_code, 403)
+        self.assertEqual(self.c.get(reverse("desk_queue")).status_code, 403)
+        self.seat(2, 2)
+        r = self.c.get(reverse("org_finding_partial") + "?table=3")
+        self.assertContains(r, "not one of your tables")
+
+    def test_temporary_password_forces_change(self):
+        self.c.force_login(self.admin)
+        r = self.c.post(reverse("admin_staff_new"), {"first_name": "Organizer", "last_name": "A", "username": "organizer_a",
+                                                    "role": "organizer", "is_active": "on", "generate": "on",
+                                                    "must_change_password": "on"}, follow=True)
+        self.assertContains(r, "Temporary password for organizer_a")
+        u = User.objects.get(username="organizer_a")
+        self.assertTrue(u.must_change_password)
+        pw = [m.message for m in r.context["messages"]][0].split(": ")[1].split()[0]
+        c2 = Client()
+        self.assertTrue(c2.login(username="organizer_a", password=pw))
+        self.assertRedirects(c2.get(reverse("org_arena")), reverse("password_change"))
+        r = c2.post(reverse("password_change"), {"old_password": pw, "new_password1": "Arena-Strong-77x",
+                                                 "new_password2": "Arena-Strong-77x"})
+        self.assertEqual(r.status_code, 302)
+        u.refresh_from_db()
+        self.assertFalse(u.must_change_password)
+        self.assertEqual(c2.get(reverse("org_arena")).status_code, 200)
+
+    def test_qr_downloads_and_email(self):
+        a = self.startup(1)
+        a.email = "founder@example.com"
+        a.save()
+        self.c.force_login(self.admin)
+        r = self.c.get(reverse("admin_startup_qr") + "?download=zip")
+        self.assertEqual(r["Content-Type"], "application/zip")
+        r = self.c.get(reverse("admin_startup_qr_png", args=[a.pk]))
+        self.assertEqual(r.content[:4], b"\x89PNG")
+        from django.core import mail
+        from django.test import override_settings
+        from . import startup_qr
+        with override_settings(EMAIL_PROVIDER="smtp", EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"):
+            sent, failures = startup_qr.send_qr_emails([a], self.event)
+        self.assertEqual((sent, failures), (1, []))
+        self.assertEqual(mail.outbox[0].to, ["founder@example.com"])
+        self.assertEqual(mail.outbox[0].attachments[0][0], "QR_R1.png")
+        self.assertNotIn("founder@example.com", startup_qr.qr_link(a))

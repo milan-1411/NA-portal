@@ -8,8 +8,8 @@ PostgreSQL database and update live:
 |---|---|---|
 | Admin (`/a/`) | Admins | Dashboard with live table grid, table detail with emergency override, waitlist reordering, startups, investors, sessions history and CSV export, staff and organizer tables, activity log, event setup, QR code sheet |
 | Organizer (`/o/`) | Organizers | Arena Status, Waitlist, Startup Finding |
-| Registration & Waiting Area (`/d/`) | Desk team | Startup check-in, waiting-area queue with Called / Dispatched |
-| Investor QR check-in (`/checkin/<table>/`) | Investors, no login | Mobile page opened by scanning the table's QR code |
+| Registration (`/d/`) | Desk team | Camera QR scanner for startup check-in, manual search backup, read-only waiting list |
+| Investor check-in (`/investor/`) | Investors, no login | One common QR code: name + table number |
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design, database schema and business rules,
 and the **Assumptions** section below for decisions made where the brief left a choice open.
@@ -43,19 +43,50 @@ Run the tests (they need PostgreSQL, because they exercise row locks and partial
 python manage.py test arena
 ```
 
+## Accounts: first admin and organizers
+
+1. **First admin:** on Railway, set the variable `ADMIN_PASSWORD` before the first deploy. The app
+   creates the login `admin` with that password on start-up. (Locally: `python manage.py createsuperuser`.)
+   Log in, then use **Change password** in the top bar if you like.
+2. **Organizers and desk staff:** **Accounts → Add organizer / account**. Enter the name, a username
+   (for example `organizer_a`), the role, and leave **Generate a temporary password** ticked. Save; the
+   temporary password is shown once. Give it to the person.
+3. They log in and must choose their own password straight away.
+4. Assign an organizer's tables on the Accounts page (type `7, 8, 10` and Save) for each slot.
+5. Forgotten password: **Reset password** on their row gives a new temporary one. **Deactivate** blocks
+   a login without deleting it.
+
+## Email (startup QR codes)
+
+Set these in Railway → app service → Variables (never in the code):
+
+```
+EMAIL_PROVIDER=resend            # Railway Trial/Hobby block SMTP; Resend works over HTTPS
+RESEND_API_KEY=re_xxx            # from resend.com, after verifying your sending domain
+DEFAULT_FROM_EMAIL=Networking Arena <arena@yourdomain.com>
+```
+
+On Railway Pro (or another host) you can use `EMAIL_PROVIDER=smtp` with `EMAIL_HOST`, `EMAIL_PORT`,
+`EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS=1`. Without these variables nothing is sent;
+use **Startup QR codes → Download all** instead. `SITE_URL` (optional) sets the address printed in QR
+codes; it defaults to the Railway domain.
+
+See [CHANGES.md](CHANGES.md) for the latest change request.
+
 ## A typical event flow
 
-1. **Before the event:** admin imports investors and startups, adds tables 1–40, prints the QR sheet
-   (Setup → Print QR codes), creates organizer and desk accounts, and sets the current slot.
-2. **Investors arrive:** each scans the QR code on their table, finds their name, confirms. The table
-   now shows the investor and their three sector preferences everywhere.
-3. **Organizers log in** and type their table numbers (for example `7, 8, 10`) in Arena Status, or the
-   admin assigns them in Staff.
-4. **Startups arrive:** the desk searches by name or registration ID and presses Check in. The startup
-   joins the waiting list.
+1. **Before the event:** admin imports investors and startups, adds tables 1–40, prints the common
+   investor QR poster (Investors → Investor QR code), emails or downloads the startup QR codes
+   (Startups → Startup QR codes), creates organizer and desk accounts, assigns organizer tables, and
+   sets the current slot.
+2. **Investors arrive:** each scans the common QR code and enters their name and table number. The
+   table now shows the investor and their three sector preferences everywhere.
+3. **Organizers log in** with their own account and see only the tables the admin assigned to them.
+4. **Startups arrive:** the desk presses *Scan QR*, reads the startup's QR code and confirms. The
+   startup joins the waiting list as WAITING.
 5. **Organizer picks a startup:** Startup Finding shows eligible startups for the table's investor,
-   grouped by preference 1, 2, 3, with zero-round startups first. The organizer presses
-   *Call for T7*; the waiting area sees "Called · Table 7", marks it *Dispatched* and sends it over.
+   grouped by preference 1, 2, 3, with zero-round startups first. The organizer walks to the waiting
+   area and asks for the startup.
 6. **Startup sits down:** organizer presses *Arrived · start* (or types it in Arena Status). The timer
    starts from the server's timestamp.
 7. **Meeting ends:** organizer presses *End session*. Round 1 → back of the one-round group in the
@@ -103,10 +134,8 @@ default, the simplest option was used. All of these can be changed.
 
 **Statuses**
 - Startup statuses (event-wide): Active, Completed (both rounds), Exited (left early), Removed.
-  Queue statuses (per slot): Waiting, Called, Dispatched, In session, Done for this slot.
-- **Called and Dispatched are separate steps.** Both record the table. Called startups stay visible to
-  other organizers with a "Called · Table N" badge, keep their queue position, and go back to Waiting
-  after 10 minutes with no session (configurable).
+  Check-in status (per slot): WAITING, ROUND_1, ROUND_2, COMPLETED, EXITED. Completed rounds are
+  counted separately. (Called/Dispatched was removed in the December change request.)
 - A table is **Needs Attention** when no investor is checked in, a session is more than 5 minutes over
   time (configurable), a session was left open from an earlier slot, someone flagged it, or a second
   investor tried to check in there. Flags are cleared from the admin table page.

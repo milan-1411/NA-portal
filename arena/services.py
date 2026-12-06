@@ -26,7 +26,7 @@ from .models import (
 from .realtime import broadcast, broadcast_event
 
 A = ActivityLog.Action
-QS = StartupCheckIn.QueueStatus
+QS = StartupCheckIn.Status
 SS = MentorshipSession.Status
 
 
@@ -73,15 +73,15 @@ def waitlist(slot, include_in_session=False):
     """
     statuses = list(StartupCheckIn.WAITLIST_STATUSES)
     if include_in_session:
-        statuses.append(QS.IN_SESSION)
+        statuses += list(StartupCheckIn.IN_SESSION_STATUSES)
     entries = list(
-        StartupCheckIn.objects.filter(slot=slot, queue_status__in=statuses, startup__rounds_completed__lt=2)
-        .select_related("startup__sector", "called_for_table", "called_by")
+        StartupCheckIn.objects.filter(slot=slot, status__in=statuses, startup__rounds_completed__lt=2)
+        .select_related("startup__sector", "current_session__table", "current_session__investor")
         .order_by("startup__rounds_completed", "queue_key", "id")
     )
     pos = 0
     for e in entries:
-        if e.queue_status in StartupCheckIn.WAITLIST_STATUSES:
+        if e.status in StartupCheckIn.WAITLIST_STATUSES:
             pos += 1
             e.position = pos
         else:
@@ -101,39 +101,15 @@ def last_investor_map(startup_ids):
     return out
 
 
-def expire_stale_calls(slot):
-    """Return Called/Dispatched startups to Waiting after the configured timeout."""
-    event = slot.day.event
-    cutoff = timezone.now() - timedelta(minutes=event.called_timeout_minutes)
-    with transaction.atomic():
-        stale = list(
-            StartupCheckIn.objects.select_for_update(skip_locked=True, of=("self",))
-            .filter(slot=slot, queue_status__in=[QS.CALLED, QS.DISPATCHED], called_at__lt=cutoff)
-            .select_related("startup", "called_for_table")
-        )
-        for e in stale:
-            log(event, A.STARTUP_CALLED,
-                f"{e.startup.name}: call for {e.called_for_table or 'a table'} expired, back to Waiting",
-                None, slot, startup=e.startup)
-            e.queue_status = QS.WAITING
-            e.called_for_table = None
-            e.called_at = None
-            e.called_by = None
-            e.save(update_fields=["queue_status", "called_for_table", "called_at", "called_by"])
-        if stale:
-            broadcast(slot.id, "waitlist")
-    return len(stale)
-
-
 def move_in_queue(entry_id, direction, user):
     """Admin reorder inside the entry's own priority group (up, down, top, bottom)."""
     with transaction.atomic():
         entry = StartupCheckIn.objects.select_for_update(of=("self",)).select_related("startup", "slot__day__event").get(pk=entry_id)
-        if entry.queue_status not in StartupCheckIn.WAITLIST_STATUSES:
+        if entry.status not in StartupCheckIn.WAITLIST_STATUSES:
             raise ArenaError("Only startups on the waiting list can be moved.")
         group = list(
             StartupCheckIn.objects.select_for_update(of=("self",))
-            .filter(slot=entry.slot, queue_status__in=StartupCheckIn.WAITLIST_STATUSES,
+            .filter(slot=entry.slot, status__in=StartupCheckIn.WAITLIST_STATUSES,
                     startup__rounds_completed=entry.startup.rounds_completed)
             .order_by("queue_key", "id")
         )
@@ -162,7 +138,7 @@ def move_in_queue(entry_id, direction, user):
     return entry
 
 
-# --------------------------------------------------------------------------- startup check-in & calling
+# --------------------------------------------------------------------------- startup check-in
 
 
 def checkin_startup(slot, startup_id, user):
@@ -189,46 +165,6 @@ def checkin_startup(slot, startup_id, user):
         log(event, A.STARTUP_CHECKIN, f"{startup.name} checked in ({startup.rounds_completed} rounds done)",
             user, slot, startup=startup)
         broadcast(slot.id, "waitlist", "stats")
-    return entry
-
-
-def call_startup(entry_id, table, user, dispatched=False, confirm=False):
-    with transaction.atomic():
-        entry = StartupCheckIn.objects.select_for_update(of=("self",)).select_related(
-            "startup", "slot__day__event", "called_for_table").get(pk=entry_id)
-        if entry.queue_status not in StartupCheckIn.WAITLIST_STATUSES:
-            raise ArenaError(f"{entry.startup.name} is not on the waiting list (status: {entry.get_queue_status_display()}).")
-        if (table and entry.called_for_table and entry.called_for_table != table
-                and entry.queue_status != QS.WAITING and not confirm):
-            raise NeedsConfirmation(
-                f"{entry.startup.name} is already called for {entry.called_for_table}. Call it for {table} instead?")
-        entry.queue_status = QS.DISPATCHED if dispatched else QS.CALLED
-        if table:
-            entry.called_for_table = table
-        entry.called_at = timezone.now()
-        entry.called_by = user
-        entry.save(update_fields=["queue_status", "called_for_table", "called_at", "called_by"])
-        verb = "dispatched to" if dispatched else "called for"
-        log(entry.slot.day.event, A.STARTUP_CALLED,
-            f"{entry.startup.name} {verb} {entry.called_for_table or 'a table'}", user, entry.slot,
-            startup=entry.startup, table=entry.called_for_table)
-        broadcast(entry.slot_id, "waitlist")
-    return entry
-
-
-def release_call(entry_id, user):
-    with transaction.atomic():
-        entry = StartupCheckIn.objects.select_for_update(of=("self",)).select_related("startup", "slot__day__event").get(pk=entry_id)
-        if entry.queue_status not in (QS.CALLED, QS.DISPATCHED):
-            return entry
-        entry.queue_status = QS.WAITING
-        entry.called_for_table = None
-        entry.called_at = None
-        entry.called_by = None
-        entry.save(update_fields=["queue_status", "called_for_table", "called_at", "called_by"])
-        log(entry.slot.day.event, A.STARTUP_CALLED, f"{entry.startup.name} back to Waiting", user, entry.slot,
-            startup=entry.startup)
-        broadcast(entry.slot_id, "waitlist")
     return entry
 
 
@@ -347,11 +283,8 @@ def add_organizer_table(slot, organizer, table, by_user):
         existing = OrganizerAssignment.objects.select_for_update(of=("self",)).filter(slot=slot, table=table).select_related("organizer").first()
         if existing and existing.organizer_id == organizer.id:
             return existing
-        if existing and not by_user.is_arena_admin:
-            raise ArenaError(f"{table} is already covered by {existing.organizer}. Ask an admin to reassign it.")
-        count = OrganizerAssignment.objects.filter(slot=slot, organizer=organizer).count()
-        if count >= event.tables_per_organizer and not by_user.is_arena_admin:
-            raise ArenaError(f"You already have {count} tables (limit {event.tables_per_organizer}).")
+        if not by_user.is_arena_admin:
+            raise ArenaError("Only an admin can assign tables to organizers.")
         if existing:
             existing.delete()
         a = OrganizerAssignment.objects.create(slot=slot, organizer=organizer, table=table, assigned_by=by_user)
@@ -361,6 +294,8 @@ def add_organizer_table(slot, organizer, table, by_user):
 
 
 def remove_organizer_table(slot, organizer, table, by_user):
+    if not by_user.is_arena_admin:
+        raise ArenaError("Only an admin can change table assignments.")
     with transaction.atomic():
         n, _ = OrganizerAssignment.objects.filter(slot=slot, organizer=organizer, table=table).delete()
         if n:
@@ -396,8 +331,8 @@ def start_session(slot, table, startup_id, user, confirm_off_sector=False):
         busy = MentorshipSession.objects.filter(startup=startup, status=SS.ACTIVE).select_related("table").first()
         if busy:
             raise ArenaError(f"{startup.name} was just assigned to {busy.table} (started {_tm(busy.started_at)}). It is no longer available.")
-        if entry.queue_status == QS.DONE:
-            raise ArenaError(f"{startup.name} is finished for this slot.")
+        if entry.status in (QS.COMPLETED, QS.EXITED):
+            raise ArenaError(f"{startup.name} is {entry.get_status_display()} for this slot.")
         ci = InvestorCheckIn.objects.select_for_update(of=("self",)).filter(slot=slot, table=table, is_active=True).select_related("investor").first()
         if not ci:
             raise ArenaError(f"No investor is checked in at {table}.")
@@ -424,10 +359,9 @@ def start_session(slot, table, startup_id, user, confirm_off_sector=False):
                 )
         except IntegrityError:
             raise ArenaError("Someone else just changed this table or startup. Please refresh and try again.")
-        entry.queue_status = QS.IN_SESSION
-        entry.called_for_table = None
-        entry.called_at = None
-        entry.save(update_fields=["queue_status", "called_for_table", "called_at"])
+        entry.status = QS.ROUND_2 if round_number == 2 else QS.ROUND_1
+        entry.current_session = session
+        entry.save(update_fields=["status", "current_session"])
         TableAttention.objects.filter(slot=slot, table=table, resolved_at__isnull=True,
                                       reason__startswith="Session").update(resolved_at=timezone.now())
         log(event, A.SESSION_STARTED,
@@ -497,17 +431,18 @@ def end_session(session_id, user, admin_override=False, notes=""):
             startup.status = Startup.Status.COMPLETED
             startup.exited_at = now
             if entry:
-                entry.queue_status = QS.DONE
+                entry.status = QS.COMPLETED
             log(event, A.STARTUP_EXITED, f"{startup.name} completed both rounds and exited", user, s.slot, startup=startup)
         else:
             if entry:
-                entry.queue_status = QS.WAITING
+                entry.status = QS.WAITING
                 entry.queue_key = now  # back of the one-round group
             log(event, A.RETURNED_TO_WAITLIST, f"{startup.name} returned to the waiting list (1 round done)",
                 user, s.slot, startup=startup)
         startup.save(update_fields=["rounds_completed", "status", "exited_at"])
         if entry:
-            entry.save(update_fields=["queue_status", "queue_key"])
+            entry.current_session = None
+            entry.save(update_fields=["status", "queue_key", "current_session"])
         broadcast(s.slot_id, "tables", "waitlist", "stats")
     return s
 
@@ -527,9 +462,10 @@ def cancel_session(session_id, user, reason=""):
         s.notes = reason
         s.save()
         entry = StartupCheckIn.objects.select_for_update(of=("self",)).filter(slot=s.slot, startup=s.startup).first()
-        if entry and entry.queue_status == QS.IN_SESSION:
-            entry.queue_status = QS.WAITING  # keeps its original queue position
-            entry.save(update_fields=["queue_status"])
+        if entry and entry.status in StartupCheckIn.IN_SESSION_STATUSES:
+            entry.status = QS.WAITING  # keeps its original queue position
+            entry.current_session = None
+            entry.save(update_fields=["status", "current_session"])
         log(s.slot.day.event, A.SESSION_CANCELLED,
             f"{s.table}: session with {s.startup.name} cancelled, not counted. {reason}".strip(), user, s.slot,
             startup=s.startup, table=s.table, session=s)
@@ -546,14 +482,14 @@ def _sync_startup_state(startup, slot, now):
         if startup.status == Startup.Status.ACTIVE:
             startup.status = Startup.Status.COMPLETED
             startup.exited_at = now
-        StartupCheckIn.objects.filter(startup=startup, queue_status__in=StartupCheckIn.WAITLIST_STATUSES).update(
-            queue_status=QS.DONE)
+        StartupCheckIn.objects.filter(startup=startup, status__in=StartupCheckIn.WAITLIST_STATUSES).update(
+            status=QS.COMPLETED)
     elif startup.status == Startup.Status.COMPLETED:
         startup.status = Startup.Status.ACTIVE
         startup.exited_at = None
         if slot:
-            StartupCheckIn.objects.filter(startup=startup, slot=slot, queue_status=QS.DONE).update(
-                queue_status=QS.WAITING, queue_key=now)
+            StartupCheckIn.objects.filter(startup=startup, slot=slot, status__in=[QS.COMPLETED, QS.EXITED]).update(
+                status=QS.WAITING, queue_key=now)
 
 
 def set_rounds(startup_id, value, user, reason=""):
@@ -638,15 +574,15 @@ def set_startup_status(startup_id, status, user, reason=""):
         if status in (Startup.Status.EXITED, Startup.Status.REMOVED):
             startup.status = status
             startup.exited_at = now if status == Startup.Status.EXITED else startup.exited_at
-            StartupCheckIn.objects.filter(startup=startup, queue_status__in=StartupCheckIn.WAITLIST_STATUSES).update(
-                queue_status=QS.DONE, called_for_table=None, called_at=None)
+            StartupCheckIn.objects.filter(startup=startup, status__in=StartupCheckIn.WAITLIST_STATUSES).update(
+                status=QS.EXITED)
             action = A.STARTUP_EXITED if status == Startup.Status.EXITED else A.ADMIN_OVERRIDE
         elif status == "restore":
             startup.status = Startup.Status.COMPLETED if startup.rounds_completed >= 2 else Startup.Status.ACTIVE
             startup.exited_at = None if startup.status == Startup.Status.ACTIVE else startup.exited_at
             if startup.status == Startup.Status.ACTIVE and slot:
-                StartupCheckIn.objects.filter(startup=startup, slot=slot, queue_status=QS.DONE).update(
-                    queue_status=QS.WAITING, queue_key=now)
+                StartupCheckIn.objects.filter(startup=startup, slot=slot, status__in=[QS.COMPLETED, QS.EXITED]).update(
+                    status=QS.WAITING, queue_key=now)
             action = A.ADMIN_OVERRIDE
         else:
             raise ArenaError("Unknown status.")
@@ -769,7 +705,7 @@ def dashboard_stats(event, slot, sector=None):
             ci = ci.filter(startup__sector=sector)
         c = ci.aggregate(
             checked=Count("id"),
-            waiting=Count("id", filter=Q(queue_status__in=StartupCheckIn.WAITLIST_STATUSES)),
+            waiting=Count("id", filter=Q(status__in=StartupCheckIn.WAITLIST_STATUSES)),
         )
         active = MentorshipSession.objects.filter(status=SS.ACTIVE, slot=slot)
         if sector:
@@ -789,10 +725,103 @@ def startup_display_status(startup, entry):
         return startup.get_status_display()
     if not entry:
         return "Not checked in"
-    return entry.get_queue_status_display()
+    return entry.get_status_display()
 
 
 def current_slot_or_error(event):
     if not event or not event.current_slot_id:
         raise ArenaError("No active event slot. An admin must set the current slot.")
     return EventSlot.objects.select_related("day__event").get(pk=event.current_slot_id)
+
+
+# --------------------------------------------------------------------------- common investor QR & startup QR
+
+
+def _norm(text):
+    return " ".join((text or "").split()).lower()
+
+
+def find_investor_by_name(event, name):
+    """Match a typed name against the Investor Directory.
+
+    Returns (investor, choices): an exact (case- and space-insensitive) unique match gives
+    (investor, []). Several people with the same name give (None, those people) so the
+    investor can pick their organization. No exact match gives (None, close matches), which
+    may be empty.
+    """
+    wanted = _norm(name)
+    if len(wanted) < 2:
+        return None, []
+    active = Investor.objects.filter(event=event, is_active=True)
+    exact = [i for i in active.filter(full_name__iexact=" ".join(name.split())) if _norm(i.full_name) == wanted]
+    if not exact:
+        exact = [i for i in active.filter(full_name__icontains=wanted.split()[0]) if _norm(i.full_name) == wanted]
+    if len(exact) == 1:
+        return exact[0], []
+    if len(exact) > 1:
+        return None, exact
+    close = active.filter(full_name__icontains=" ".join(name.split()))[:5]
+    if not close:
+        q = Q()
+        for word in wanted.split():
+            if len(word) >= 3:
+                q &= Q(full_name__icontains=word)
+        close = active.filter(q)[:5] if q else []
+    return None, list(close)
+
+
+def investor_checkin_at_number(slot, table_number, investor_id, user=None, method=InvestorCheckIn.Method.QR):
+    """Check an investor in at the table number they typed on the common QR form."""
+    try:
+        number = int(str(table_number).strip())
+    except (TypeError, ValueError):
+        raise ArenaError("Please enter the table number as a number, for example 7.")
+    table = Table.objects.filter(event=slot.day.event, number=number, is_active=True).first()
+    if not table:
+        raise ArenaError(f"Table {number} does not exist. Please check the number on your table.")
+    return investor_checkin(slot, table, investor_id, user, method)
+
+
+def remove_investor_checkin(checkin_id, user):
+    """Admin: undo a wrong investor check-in. The record is kept (marked inactive) for history."""
+    with transaction.atomic():
+        ci = InvestorCheckIn.objects.select_for_update(of=("self",)).select_related(
+            "slot__day__event", "investor", "table").get(pk=checkin_id)
+        if not ci.is_active:
+            return ci
+        if MentorshipSession.objects.filter(table=ci.table, status=SS.ACTIVE, investor=ci.investor).exists():
+            raise ArenaError(f"{ci.table} has a session in progress. End or cancel it first.")
+        ci.is_active = False
+        ci.ended_at = timezone.now()
+        ci.save(update_fields=["is_active", "ended_at"])
+        log(ci.slot.day.event, A.CHECKIN_CORRECTED, f"Check-in removed: {ci.investor.full_name} at {ci.table}",
+            user, ci.slot, investor=ci.investor, table=ci.table)
+        broadcast(ci.slot_id, "tables", "stats")
+    return ci
+
+
+def token_from_scan(code):
+    """Accept the raw token or the full URL printed in the QR code."""
+    code = (code or "").strip()
+    if "/s/" in code:
+        code = code.rstrip("/").rsplit("/s/", 1)[-1]
+    return code.strip("/ ")
+
+
+def startup_from_scan(event, code):
+    token = token_from_scan(code)
+    if len(token) < 20:
+        return None
+    return Startup.objects.filter(event=event, qr_token=token).select_related("sector").first()
+
+
+def regenerate_startup_qr(startup_id, user):
+    from directory.models import new_qr_token
+
+    with transaction.atomic():
+        st = Startup.objects.select_for_update(of=("self",)).get(pk=startup_id)
+        st.qr_token = new_qr_token()
+        st.qr_emailed_at = None
+        st.save(update_fields=["qr_token", "qr_emailed_at"])
+        log(st.event, A.RECORD_EDITED, f"{st.name}: new QR code issued (old one no longer works)", user, startup=st)
+    return st

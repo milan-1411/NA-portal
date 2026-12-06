@@ -19,14 +19,11 @@ class Event(models.Model):
     extension_minutes = models.PositiveIntegerField(default=5, help_text="Default step when a meeting is extended.")
     tables_per_organizer = models.PositiveIntegerField(default=4)
     max_rounds = models.PositiveSmallIntegerField(default=2, editable=False)
-    called_timeout_minutes = models.PositiveIntegerField(
-        default=10, help_text="A Called/Dispatched startup goes back to Waiting after this long with no session."
-    )
     attention_overrun_minutes = models.PositiveIntegerField(
         default=5, help_text="A table needs attention when a session runs this far past its planned end."
     )
     investor_checkin_requires_phone = models.BooleanField(
-        default=False, help_text="QR check-in also asks for the last 4 digits of the investor's phone."
+        default=False, help_text="Investor check-in also asks for the last 4 digits of the investor's phone."
     )
     expected_startups = models.PositiveIntegerField(default=600)
     expected_investors = models.PositiveIntegerField(default=160)

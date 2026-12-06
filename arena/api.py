@@ -25,5 +25,5 @@ def slot_state(request):
         })
     waitlist = [{"position": e.position, "startup": e.startup.name, "registration_id": e.startup.registration_id,
                  "sector": e.startup.sector.name, "rounds_completed": e.startup.rounds_completed,
-                 "status": e.queue_status} for e in svc.waitlist(slot)]
+                 "status": e.status} for e in svc.waitlist(slot)]
     return Response({"slot": slot.label, "tables": tables, "waitlist": waitlist})

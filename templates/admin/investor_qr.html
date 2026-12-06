@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Investor QR code{% endblock %}
+{% block content %}
+<h1 class="h3">Investor check-in QR code</h1>
+<p class="text-muted">One QR code for every table and all four slots. Investors scan it, type their registered name and table number, and are checked in for the current slot.</p>
+<div class="card card-body text-center" style="max-width:28rem">
+  {{ svg|safe }}
+  <div class="small text-muted text-break mt-2">{{ url }}</div>
+  <div class="d-flex gap-2 justify-content-center mt-3">
+    <a class="btn btn-primary" href="?download=1">Download PNG</a>
+    <a class="btn btn-outline-dark" href="?print=1" target="_blank">Print poster</a>
+  </div>
+</div>
+{% endblock %}

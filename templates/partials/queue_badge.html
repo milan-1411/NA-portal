@@ -1,5 +1,5 @@
-{% if e.queue_status == 'waiting' %}<span class="badge text-bg-secondary">Waiting</span>
-{% elif e.queue_status == 'called' %}<span class="badge text-bg-primary">Called{% if e.called_for_table %} · Table {{ e.called_for_table.number }}{% endif %}</span>
-{% elif e.queue_status == 'dispatched' %}<span class="badge text-bg-success">Dispatched{% if e.called_for_table %} · Table {{ e.called_for_table.number }}{% endif %}</span>
-{% elif e.queue_status == 'in_session' %}<span class="badge text-bg-warning">In session</span>
-{% else %}<span class="badge text-bg-dark">{{ e.get_queue_status_display }}</span>{% endif %}
+{% if e.status == 'waiting' %}<span class="badge text-bg-secondary">WAITING</span>
+{% elif e.status == 'round_1' %}<span class="badge text-bg-warning">ROUND_1{% if e.current_session %} · Table {{ e.current_session.table.number }}{% endif %}</span>
+{% elif e.status == 'round_2' %}<span class="badge text-bg-warning">ROUND_2{% if e.current_session %} · Table {{ e.current_session.table.number }}{% endif %}</span>
+{% elif e.status == 'completed' %}<span class="badge text-bg-success">COMPLETED</span>
+{% else %}<span class="badge text-bg-dark">{{ e.get_status_display }}</span>{% endif %}

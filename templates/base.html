@@ -22,18 +22,33 @@
         {% if user.is_arena_admin %}
           <li class="nav-item"><a class="nav-link {% if section == 'dashboard' %}active{% endif %}" href="{% url 'admin_dashboard' %}">Dashboard</a></li>
           <li class="nav-item"><a class="nav-link {% if section == 'waitlist' %}active{% endif %}" href="{% url 'admin_waitlist' %}">Waitlist</a></li>
-          <li class="nav-item"><a class="nav-link {% if section == 'startups' %}active{% endif %}" href="{% url 'admin_startups' %}">Startups</a></li>
-          <li class="nav-item"><a class="nav-link {% if section == 'investors' %}active{% endif %}" href="{% url 'admin_investors' %}">Investors</a></li>
+          <li class="nav-item dropdown">
+            <a class="nav-link dropdown-toggle {% if section == 'investors' or section == 'inv_checkin' %}active{% endif %}" href="#" data-bs-toggle="dropdown">Investors</a>
+            <ul class="dropdown-menu">
+              <li><a class="dropdown-item" href="{% url 'admin_investors' %}">Investor Directory</a></li>
+              <li><a class="dropdown-item" href="{% url 'admin_investor_checkins' %}">Investor Check-In</a></li>
+              <li><a class="dropdown-item" href="{% url 'admin_investor_qr' %}">Investor QR code (common)</a></li>
+              <li><a class="dropdown-item" href="{% url 'admin_import' 'investors' %}">Upload investors</a></li>
+            </ul>
+          </li>
+          <li class="nav-item dropdown">
+            <a class="nav-link dropdown-toggle {% if section == 'startups' or section == 'st_checkin' %}active{% endif %}" href="#" data-bs-toggle="dropdown">Startups</a>
+            <ul class="dropdown-menu">
+              <li><a class="dropdown-item" href="{% url 'admin_startups' %}">Startup Directory</a></li>
+              <li><a class="dropdown-item" href="{% url 'admin_startup_checkins' %}">Startup Check-In</a></li>
+              <li><a class="dropdown-item" href="{% url 'admin_startup_qr' %}">Startup QR codes</a></li>
+              <li><a class="dropdown-item" href="{% url 'admin_import' 'startups' %}">Upload startups</a></li>
+            </ul>
+          </li>
           <li class="nav-item"><a class="nav-link {% if section == 'sessions' %}active{% endif %}" href="{% url 'admin_sessions' %}">Sessions</a></li>
-          <li class="nav-item"><a class="nav-link {% if section == 'staff' %}active{% endif %}" href="{% url 'admin_staff' %}">Staff</a></li>
+          <li class="nav-item"><a class="nav-link {% if section == 'staff' %}active{% endif %}" href="{% url 'admin_staff' %}">Accounts</a></li>
           <li class="nav-item"><a class="nav-link {% if section == 'activity' %}active{% endif %}" href="{% url 'admin_activity' %}">Activity</a></li>
           <li class="nav-item"><a class="nav-link {% if section == 'setup' %}active{% endif %}" href="{% url 'admin_setup' %}">Setup</a></li>
           <li class="nav-item dropdown">
             <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown">Other portals</a>
             <ul class="dropdown-menu">
               <li><a class="dropdown-item" href="{% url 'org_arena' %}">Organizer portal</a></li>
-              <li><a class="dropdown-item" href="{% url 'desk_checkin' %}">Registration desk</a></li>
-              <li><a class="dropdown-item" href="{% url 'desk_queue' %}">Waiting area</a></li>
+              <li><a class="dropdown-item" href="{% url 'desk_checkin' %}">Registration portal</a></li>
             </ul>
           </li>
         {% elif user.role == 'organizer' %}
@@ -41,8 +56,8 @@
           <li class="nav-item"><a class="nav-link {% if section == 'waitlist' %}active{% endif %}" href="{% url 'org_waitlist' %}">Waitlist</a></li>
           <li class="nav-item"><a class="nav-link {% if section == 'finding' %}active{% endif %}" href="{% url 'org_finding' %}">Startup Finding</a></li>
         {% elif user.role == 'desk' %}
-          <li class="nav-item"><a class="nav-link {% if section == 'checkin' %}active{% endif %}" href="{% url 'desk_checkin' %}">Check-in</a></li>
-          <li class="nav-item"><a class="nav-link {% if section == 'queue' %}active{% endif %}" href="{% url 'desk_queue' %}">Waiting area</a></li>
+          <li class="nav-item"><a class="nav-link {% if section == 'checkin' %}active{% endif %}" href="{% url 'desk_checkin' %}">Scan &amp; check in</a></li>
+          <li class="nav-item"><a class="nav-link {% if section == 'queue' %}active{% endif %}" href="{% url 'desk_queue' %}">Waiting list</a></li>
         {% endif %}
       </ul>
       <span class="slot-pill me-3" title="Slot shown on this screen">
@@ -50,7 +65,7 @@
         {% if live_slot %}{{ live_slot.label }}{% else %}No slot set{% endif %}
         {% if arena_slot and live_slot and live_slot.id != arena_slot.id %}<span class="badge text-bg-warning ms-1">not current</span>{% endif %}
       </span>
-      <span class="text-white-50 small me-3">{{ user }} · {{ user.get_role_display }}</span>
+      <a class="text-white-50 small me-3 text-decoration-none" href="{% url 'password_change' %}" title="Change password">{{ user }} · Change password</a>
       <form method="post" action="{% url 'logout' %}" class="d-inline">{% csrf_token %}<button class="btn btn-sm btn-outline-light">Log out</button></form>
     </div>
     {% endif %}

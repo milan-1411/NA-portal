@@ -12,6 +12,9 @@ class User(AbstractUser):
 
     role = models.CharField(max_length=20, choices=Role.choices, default=Role.ORGANIZER)
     phone = models.CharField(max_length=30, blank=True)
+    must_change_password = models.BooleanField(
+        default=False, help_text="Ask the user to choose a new password at their next login."
+    )
 
     @property
     def is_arena_admin(self):

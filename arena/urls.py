@@ -6,8 +6,6 @@ urlpatterns = [
     # Organizer Portal
     path("o/", o.arena_status, name="org_arena"),
     path("o/_arena/", o.arena_partial, name="org_arena_partial"),
-    path("o/tables/add/", o.add_tables, name="org_add_tables"),
-    path("o/tables/<int:table_id>/remove/", o.remove_table, name="org_remove_table"),
     path("o/tables/<int:table_id>/flag/", o.flag_table, name="org_flag_table"),
     path("o/session/start/", o.start_session, name="org_start_session"),
     path("o/session/<int:session_id>/end/", o.end_session, name="org_end_session"),
@@ -17,15 +15,17 @@ urlpatterns = [
     path("o/_waitlist/", o.waitlist_partial, name="org_waitlist_partial"),
     path("o/find/", o.finding_page, name="org_finding"),
     path("o/_find/", o.finding_partial, name="org_finding_partial"),
-    path("o/call/<int:entry_id>/", o.call_startup, name="org_call"),
     # Registration & Waiting Area
     path("d/", d.checkin_page, name="desk_checkin"),
     path("d/_search/", d.startup_search, name="desk_search"),
+    path("d/_scan/", d.scan_lookup, name="desk_scan_lookup"),
+    path("d/s/<str:token>/", d.scan_token, name="desk_scan_token"),
     path("d/checkin/<int:startup_id>/", d.checkin_startup, name="desk_checkin_startup"),
     path("d/queue/", d.queue_page, name="desk_queue"),
     path("d/_queue/", d.queue_partial, name="desk_queue_partial"),
-    path("d/queue/<int:entry_id>/status/", d.mark_called, name="desk_mark"),
-    # Public investor QR check-in
+    # Public investor check-in: one common QR code for every table and slot
+    path("investor/", d.investor_checkin, name="investor_checkin"),
+    # Older per-table QR links still open the same form
     path("checkin/<uuid:token>/", d.qr_checkin, name="qr_checkin"),
     path("checkin/<uuid:token>/submit/", d.qr_checkin_submit, name="qr_checkin_submit"),
     # Admin Portal
@@ -37,6 +37,12 @@ urlpatterns = [
     path("a/tables/", a.tables_manage, name="admin_tables_manage"),
     path("a/tables/qr/", a.table_qr_sheet, name="admin_qr_sheet"),
     path("a/investors/", a.investors, name="admin_investors"),
+    path("a/investor-checkins/", a.investor_checkins, name="admin_investor_checkins"),
+    path("a/investor-checkins/action/", a.investor_checkin_action, name="admin_investor_checkin_action"),
+    path("a/investor-qr/", a.investor_qr, name="admin_investor_qr"),
+    path("a/startup-checkins/", a.startup_checkins, name="admin_startup_checkins"),
+    path("a/startups/qr/", a.startup_qr_codes, name="admin_startup_qr"),
+    path("a/startups/<int:pk>/qr.png", a.startup_qr_png, name="admin_startup_qr_png"),
     path("a/investors/new/", a.investor_edit, name="admin_investor_new"),
     path("a/investors/<int:pk>/", a.investor_edit, name="admin_investor_edit"),
     path("a/import/<str:kind>/", a.import_page, name="admin_import"),
@@ -52,6 +58,8 @@ urlpatterns = [
     path("a/staff/new/", a.staff_edit, name="admin_staff_new"),
     path("a/staff/<int:pk>/", a.staff_edit, name="admin_staff_edit"),
     path("a/staff/<int:pk>/tables/", a.staff_tables, name="admin_staff_tables"),
+    path("a/staff/<int:pk>/reset-password/", a.staff_reset_password, name="admin_staff_reset_password"),
+    path("a/staff/<int:pk>/toggle-active/", a.staff_toggle_active, name="admin_staff_toggle"),
     path("a/setup/", a.setup, name="admin_setup"),
     path("a/setup/switch-slot/", a.switch_slot, name="admin_switch_slot"),
     path("a/setup/<str:kind>/new/", a.edit_simple, name="admin_simple_new"),

@@ -6,7 +6,7 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -19,6 +19,7 @@ from directory.models import Investor, InvestorSectorPreference, Startup
 from events.models import Event, EventDay, EventSlot, Sector, Table
 
 from . import services as svc
+from . import startup_qr
 from .forms import DayForm, EventForm, ImportForm, InvestorForm, SectorForm, SlotForm, StaffUserForm, StartupForm
 from .models import ActivityLog, InvestorCheckIn, MentorshipSession, OrganizerAssignment, StartupCheckIn
 from .views_common import NoEvent, active_event, confirmed, get_table, no_event_page, perform, resolve_startup, view_slot
@@ -327,6 +328,7 @@ def startup_detail(request, pk=None):
             entry=entry, display_status=svc.startup_display_status(st, entry),
             log=ActivityLog.objects.filter(startup=st).select_related("actor")[:50],
             session_statuses=[c for c in MentorshipSession.Status.choices if c[0] != "active"],
+            qr_svg=startup_qr.qr_svg_inline(st, request), email_ready=startup_qr.email_configured(),
         )
     return render(request, "admin/startup_detail.html", ctx)
 
@@ -349,6 +351,20 @@ def startup_action(request, pk):
         return perform(request, lambda: svc.admin_set_session_status(request.POST.get("session_id"),
                                                                      request.POST.get("status"), u, reason),
                        "Session status corrected and rounds recounted.", back)
+    if op == "email_qr":
+        def go():
+            if not startup_qr.email_configured():
+                raise svc.ArenaError("Email is not set up yet. See the Startup QR codes page.")
+            if not st.email:
+                raise svc.ArenaError("This startup has no email address.")
+            sent, failures = startup_qr.send_qr_emails([st], event, request)
+            if failures:
+                raise svc.ArenaError(f"Email failed: {failures[0][1]}")
+            svc.log(event, A.QR_EMAILED, f"QR code emailed to {st.name} ({st.email})", u, startup=st)
+        return perform(request, go, f"QR code emailed to {st.email}.", back)
+    if op == "regen_qr":
+        return perform(request, lambda: svc.regenerate_startup_qr(st.pk, u),
+                       "New QR code issued. The old one no longer works; email or download the new one.", back)
     if op == "checkin":
         def go():
             slot = svc.current_slot_or_error(event)
@@ -376,7 +392,6 @@ def waitlist_partial(request):
     slot = view_slot(request, event, allow_param=True)
     entries = []
     if slot:
-        svc.expire_stale_calls(slot)
         entries = svc.waitlist(slot, include_in_session=request.GET.get("all") == "1")
     return render(request, "partials/waitlist_table.html", {"entries": entries, "mode": "admin"})
 
@@ -411,11 +426,55 @@ def staff_edit(request, pk=None):
     usr = get_object_or_404(User, pk=pk) if pk else User()
     form = StaffUserForm(request.POST or None, instance=usr)
     if request.method == "POST" and form.is_valid():
-        form.save()
-        messages.success(request, "Account saved.")
+        usr = form.save()
+        event = Event.active()
+        if event:
+            svc.log(event, A.ACCOUNT, f"Account {usr.username} ({usr.get_role_display()}) {'updated' if pk else 'created'}"
+                    + ("; password reset" if form.generated_password or form.cleaned_data.get("password") else ""),
+                    request.user)
+        if form.generated_password:
+            messages.warning(request, f"Temporary password for {usr.username}: {form.generated_password}  "
+                                      "(shown only once; they will be asked to change it when they log in)")
+        else:
+            messages.success(request, "Account saved.")
         return redirect("admin_staff")
     return render(request, "admin/form_page.html", {"form": form, "title": f"Edit {usr}" if pk else "Add staff account",
                                                     "section": "staff", "back": reverse("admin_staff")})
+
+
+@admin_required
+@require_POST
+def staff_reset_password(request, pk):
+    from .forms import generate_password
+    usr = get_object_or_404(User, pk=pk)
+    if usr == request.user:
+        messages.error(request, "Use Change password for your own account.")
+        return redirect("admin_staff")
+    pw = generate_password()
+    usr.set_password(pw)
+    usr.must_change_password = True
+    usr.save(update_fields=["password", "must_change_password"])
+    event = Event.active()
+    if event:
+        svc.log(event, A.ACCOUNT, f"Password reset for {usr.username}", request.user)
+    messages.warning(request, f"New temporary password for {usr.username}: {pw}  (shown only once)")
+    return redirect("admin_staff")
+
+
+@admin_required
+@require_POST
+def staff_toggle_active(request, pk):
+    usr = get_object_or_404(User, pk=pk)
+    if usr == request.user:
+        messages.error(request, "You cannot deactivate your own account.")
+        return redirect("admin_staff")
+    usr.is_active = not usr.is_active
+    usr.save(update_fields=["is_active"])
+    event = Event.active()
+    if event:
+        svc.log(event, A.ACCOUNT, f"Account {usr.username} {'activated' if usr.is_active else 'deactivated'}", request.user)
+    messages.success(request, f"{usr.username} is now {'active' if usr.is_active else 'deactivated'}.")
+    return redirect("admin_staff")
 
 
 @admin_required
@@ -560,3 +619,165 @@ def sessions(request):
     return render(request, "admin/sessions.html", {
         "page": page, "section": "sessions", "params": request.GET, "statuses": MentorshipSession.Status.choices,
         "slots": EventSlot.objects.filter(day__event=event).select_related("day")})
+
+
+# ------------------------------------------------------------------ investor check-in (live + history)
+
+
+@admin_required
+def investor_checkins(request):
+    event = active_event()
+    slot = view_slot(request, event, allow_param=True)
+    show = request.GET.get("show", "active")
+    qs = InvestorCheckIn.objects.filter(slot__day__event=event).select_related(
+        "investor", "table", "slot__day", "checked_in_by").prefetch_related("investor__preferences__sector")
+    if show != "all_slots":
+        qs = qs.filter(slot=slot)
+    if show == "active":
+        qs = qs.filter(is_active=True)
+    q = request.GET.get("q", "").strip()
+    if q:
+        qs = qs.filter(Q(investor__full_name__icontains=q) | Q(investor__organization__icontains=q))
+    qs = qs.order_by("slot__day__order", "slot__order", "table__number", "-checked_in_at")
+    not_checked = []
+    if slot and show == "active":
+        seated = InvestorCheckIn.objects.filter(slot=slot, is_active=True).values_list("investor_id", flat=True)
+        not_checked = Investor.objects.filter(event=event, is_active=True).exclude(id__in=seated).count()
+    return render(request, "admin/investor_checkins.html", {
+        "rows": qs[:500], "slot": slot, "show": show, "q": q, "section": "inv_checkin",
+        "slots": EventSlot.objects.filter(day__event=event).select_related("day"), "not_checked": not_checked,
+        "investors": Investor.objects.filter(event=event, is_active=True).order_by("full_name"),
+    })
+
+
+@admin_required
+@require_POST
+def investor_checkin_action(request):
+    event = active_event()
+    slot = view_slot(request, event, allow_param=True)
+    back = reverse("admin_investor_checkins") + _slot_qs(slot)
+    op = request.POST.get("op")
+    if op == "remove":
+        return perform(request, lambda: svc.remove_investor_checkin(request.POST.get("checkin_id"), request.user),
+                       "Check-in removed. The record is kept in the history.", back)
+    if op in ("move", "add"):
+        table = get_table(event, request.POST.get("table_number"))
+        def go():
+            if not table:
+                raise svc.ArenaError("That table number does not exist.")
+            return svc.admin_assign_investor(slot, table, request.POST.get("investor_id"), request.user)
+        return perform(request, go, "Check-in saved.", back)
+    messages.error(request, "Unknown action.")
+    return redirect(back)
+
+
+@admin_required
+def investor_qr(request):
+    """The one common QR code for investor check-in (all tables, all slots)."""
+    url = startup_qr.site_base(request) + reverse("investor_checkin")
+    if request.GET.get("download"):
+        import io
+        buf = io.BytesIO()
+        segno.make(url, error="m").save(buf, kind="png", scale=12, border=4)
+        resp = HttpResponse(buf.getvalue(), content_type="image/png")
+        resp["Content-Disposition"] = 'attachment; filename="investor_checkin_qr.png"'
+        return resp
+    template = "admin/investor_qr_print.html" if request.GET.get("print") == "1" else "admin/investor_qr.html"
+    return render(request, template, {
+        "url": url, "svg": segno.make(url, error="m").svg_inline(scale=10), "event": active_event(),
+        "print": request.GET.get("print") == "1"})
+
+
+# ------------------------------------------------------------------ startup check-in list
+
+
+@admin_required
+def startup_checkins(request):
+    event = active_event()
+    slot = view_slot(request, event, allow_param=True)
+    qs = StartupCheckIn.objects.filter(slot=slot).select_related(
+        "startup__sector", "current_session__table", "current_session__investor", "checked_in_by")
+    status = request.GET.get("status", "")
+    if status:
+        qs = qs.filter(status=status)
+    if request.GET.get("sector"):
+        qs = qs.filter(startup__sector_id=request.GET["sector"])
+    if request.GET.get("rounds") not in (None, ""):
+        qs = qs.filter(startup__rounds_completed=request.GET["rounds"])
+    q = request.GET.get("q", "").strip()
+    if q:
+        qs = qs.filter(Q(startup__name__icontains=q) | Q(startup__registration_id__icontains=q))
+    rows = list(qs.order_by("checked_in_at"))
+    positions = {e.pk: e.position for e in svc.waitlist(slot)} if slot else {}
+    last = svc.last_investor_map([r.startup_id for r in rows])
+    for r in rows:
+        r.position = positions.get(r.pk)
+        r.previous_investor = last.get(r.startup_id)
+    counts = dict(StartupCheckIn.objects.filter(slot=slot).values_list("status").annotate(n=Count("id"))) if slot else {}
+    return render(request, "admin/startup_checkins.html", {
+        "rows": rows, "slot": slot, "section": "st_checkin", "params": request.GET,
+        "statuses": StartupCheckIn.Status.choices, "sectors": Sector.objects.all(), "counts": counts,
+        "slots": EventSlot.objects.filter(day__event=event).select_related("day"),
+    })
+
+
+# ------------------------------------------------------------------ startup QR codes
+
+
+@admin_required
+def startup_qr_codes(request):
+    event = active_event()
+    startups = Startup.objects.filter(event=event).exclude(status=Startup.Status.REMOVED).select_related("sector")
+    if request.method == "POST":
+        op = request.POST.get("op")
+        if not startup_qr.email_configured():
+            messages.error(request, "Email is not set up yet. Add the email settings in Railway first (see below).")
+            return redirect("admin_startup_qr")
+        if op == "test":
+            to = request.POST.get("to", "").strip()
+            sample = startups.first()
+            if not to or not sample:
+                messages.error(request, "Enter an address, and make sure at least one startup exists.")
+            else:
+                try:
+                    startup_qr.get_connection().send_messages([startup_qr.build_email(sample, event, request, to=to)])
+                    messages.success(request, f"Test email (with {sample.name}'s QR code) sent to {to}.")
+                except Exception as e:
+                    messages.error(request, f"Test email failed: {e}")
+            return redirect("admin_startup_qr")
+        if op == "batch":
+            size = max(1, min(int(request.POST.get("size") or 25), 100))
+            batch = list(startups.filter(qr_emailed_at__isnull=True).exclude(email="").order_by("registration_id")[:size])
+            sent, failures = startup_qr.send_qr_emails(batch, event, request)
+            svc.log(event, A.QR_EMAILED, f"QR batch: {sent} emailed, {len(failures)} failed", request.user)
+            if sent:
+                messages.success(request, f"{sent} QR code email(s) sent.")
+            for s, err in failures[:10]:
+                messages.error(request, f"{s.name}: {err}")
+            return redirect("admin_startup_qr")
+    if request.GET.get("download") == "zip":
+        data = startup_qr.qr_zip(startups.order_by("registration_id"), request)
+        resp = HttpResponse(data, content_type="application/zip")
+        resp["Content-Disposition"] = f'attachment; filename="startup_qr_codes_{timezone.now():%Y%m%d}.zip"'
+        return resp
+    stats = {
+        "total": startups.count(),
+        "with_email": startups.exclude(email="").count(),
+        "emailed": startups.filter(qr_emailed_at__isnull=False).count(),
+        "pending": startups.filter(qr_emailed_at__isnull=True).exclude(email="").count(),
+        "no_email": startups.filter(email="").count(),
+    }
+    from django.conf import settings
+    return render(request, "admin/startup_qr.html", {
+        "stats": stats, "section": "startups", "email_ready": startup_qr.email_configured(),
+        "provider": settings.EMAIL_PROVIDER, "from_email": settings.DEFAULT_FROM_EMAIL,
+        "no_email_list": startups.filter(email="")[:50]})
+
+
+@admin_required
+def startup_qr_png(request, pk):
+    event = active_event()
+    st = get_object_or_404(Startup, pk=pk, event=event)
+    resp = HttpResponse(startup_qr.qr_png(st, request), content_type="image/png")
+    resp["Content-Disposition"] = f'attachment; filename="{startup_qr.qr_filename(st)}"'
+    return resp

@@ -1,0 +1,35 @@
+{% extends "base.html" %}{% block title %}Startup Check-In{% endblock %}
+{% load arena_tags %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-2">
+  <div><h1 class="h3 mb-0">Startup Check-In</h1>
+    <div class="text-muted">{{ slot.label|default:"No slot" }} · {{ rows|length }} shown ·
+      {% for v, l in statuses %}{{ l }} {{ counts|get_item:v|default:0 }}{% if not forloop.last %} · {% endif %}{% endfor %}</div></div>
+</div>
+<form class="row g-2 mb-3">
+  <div class="col-md-2"><select name="slot" class="form-select">{% for s in slots %}<option value="{{ s.pk }}" {% if slot and s.pk == slot.pk %}selected{% endif %}>{{ s.label }}</option>{% endfor %}</select></div>
+  <div class="col-md-3"><input name="q" value="{{ params.q }}" class="form-control" placeholder="Startup name or registration ID"></div>
+  <div class="col-6 col-md-2"><select name="status" class="form-select"><option value="">Any status</option>{% for v, l in statuses %}<option value="{{ v }}" {% if params.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <div class="col-6 col-md-2"><select name="sector" class="form-select"><option value="">All sectors</option>{% for s in sectors %}<option value="{{ s.pk }}" {% if params.sector == s.pk|stringformat:'s' %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></div>
+  <div class="col-6 col-md-2"><select name="rounds" class="form-select"><option value="">Any rounds</option>{% for r in "012" %}<option value="{{ r }}" {% if params.rounds == r %}selected{% endif %}>{{ r }} completed</option>{% endfor %}</select></div>
+  <div class="col-6 col-md-1"><button class="btn btn-outline-dark w-100">Filter</button></div>
+</form>
+<div class="live-region" hx-get="{{ request.get_full_path }}" hx-select="#checkin-table" hx-target="#checkin-table" hx-swap="outerHTML" hx-trigger="arena-waitlist from:body, arena-tables from:body, every 30s"></div>
+<div class="table-responsive" id="checkin-table"><table class="table table-hover align-middle arena-table">
+<thead><tr><th>Startup</th><th>Reg. ID</th><th>Sector</th><th>Checked in</th><th>Current status</th><th class="text-center">Rounds completed</th><th class="text-center">Queue #</th><th>Current table</th><th>Current investor</th><th>Previous investor</th></tr></thead>
+<tbody>
+{% for e in rows %}
+<tr>
+  <td class="fw-semibold"><a href="{% url 'admin_startup' e.startup.pk %}" class="text-reset">{{ e.startup.name }}</a></td>
+  <td class="text-muted">{{ e.startup.registration_id }}</td><td>{{ e.startup.sector }}</td>
+  <td class="small">{{ e.checked_in_at|date:"d M H:i" }}</td>
+  <td>{% include "partials/queue_badge.html" %}</td>
+  <td class="text-center">{{ e.startup.rounds_completed }}</td>
+  <td class="text-center fw-bold">{{ e.position|default:"–" }}</td>
+  <td>{% if e.current_session %}<a href="{% url 'admin_table' e.current_session.table.pk %}">Table {{ e.current_session.table.number }}</a>{% else %}–{% endif %}</td>
+  <td class="small">{{ e.current_session.investor.full_name|default:"–" }}</td>
+  <td class="small text-muted">{{ e.previous_investor.full_name|default:"–" }}</td>
+</tr>
+{% empty %}<tr><td colspan="10" class="text-center text-muted py-4">No startups checked in for this slot yet.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

@@ -1,26 +1,39 @@
-{% extends "base.html" %}{% block title %}Staff{% endblock %}
+{% extends "base.html" %}{% block title %}Accounts{% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
-  <div><h1 class="h3 mb-0">Staff &amp; organizer tables</h1><div class="text-muted">Table assignments shown for {{ slot.label|default:"—" }}</div></div>
+  <div><h1 class="h3 mb-0">Accounts &amp; organizer tables</h1><div class="text-muted">Everyone has their own login. Table assignments shown for {{ slot.label|default:"—" }}.</div></div>
   <div class="d-flex gap-2">
     <form method="get"><select name="slot" class="form-select" onchange="this.form.submit()">{% for s in slots %}<option value="{{ s.pk }}" {% if slot and s.pk == slot.pk %}selected{% endif %}>{{ s.label }}</option>{% endfor %}</select></form>
-    <a class="btn btn-primary text-nowrap" href="{% url 'admin_staff_new' %}">Add account</a>
+    <a class="btn btn-primary text-nowrap" href="{% url 'admin_staff_new' %}">Add organizer / account</a>
   </div>
 </div>
 <div class="table-responsive"><table class="table align-middle arena-table">
-<thead><tr><th>User</th><th>Role</th><th>Tables this slot</th><th></th></tr></thead>
+<thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Status</th><th>Last login</th><th>Tables this slot</th><th class="text-end">Manage</th></tr></thead>
 <tbody>
 {% for u in users %}
 <tr class="{% if not u.is_active %}text-muted{% endif %}">
-  <td class="fw-semibold">{{ u }}<div class="small text-muted fw-normal">{{ u.username }}{% if not u.is_active %} · inactive{% endif %}</div></td>
-  <td>{{ u.get_role_display }}</td>
+  <td class="fw-semibold">{{ u.get_full_name|default:"—" }}</td>
+  <td><code>{{ u.username }}</code></td>
+  <td>{{ u.get_role_display }}{% if u.is_superuser %} <span class="badge text-bg-dark">superuser</span>{% endif %}</td>
+  <td>{% if u.is_active %}<span class="badge text-bg-success">Active</span>{% else %}<span class="badge text-bg-secondary">Deactivated</span>{% endif %}
+      {% if u.must_change_password %}<br><span class="badge text-bg-warning">temporary password</span>{% endif %}</td>
+  <td class="small">{{ u.last_login|date:"d M H:i"|default:"never" }}</td>
   <td>{% if u.role == 'organizer' %}
     <form method="post" action="{% url 'admin_staff_tables' u.pk %}?slot={{ slot.pk }}" class="d-flex gap-2">{% csrf_token %}
-      <input name="tables" class="form-control form-control-sm" value="{% for t in u.slot_tables %}{{ t.number }}{% if not forloop.last %}, {% endif %}{% endfor %}" placeholder="e.g. 7, 8, 10" style="max-width:14rem">
+      <input name="tables" class="form-control form-control-sm" value="{% for t in u.slot_tables %}{{ t.number }}{% if not forloop.last %}, {% endif %}{% endfor %}" placeholder="e.g. 7, 8, 10" style="max-width:12rem">
       <button class="btn btn-sm btn-outline-primary">Save</button></form>
   {% else %}<span class="text-muted small">—</span>{% endif %}</td>
-  <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="{% url 'admin_staff_edit' u.pk %}">Edit</a></td>
+  <td class="text-end text-nowrap">
+    <a class="btn btn-sm btn-outline-secondary" href="{% url 'admin_staff_edit' u.pk %}">Edit</a>
+    {% if u != user %}
+    <form method="post" action="{% url 'admin_staff_reset_password' u.pk %}" class="d-inline" data-confirm="Generate a new temporary password for {{ u.username }}? Their old password stops working.">{% csrf_token %}
+      <button class="btn btn-sm btn-outline-warning">Reset password</button></form>
+    <form method="post" action="{% url 'admin_staff_toggle' u.pk %}" class="d-inline">{% csrf_token %}
+      <button class="btn btn-sm {% if u.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}">{% if u.is_active %}Deactivate{% else %}Activate{% endif %}</button></form>
+    {% endif %}
+  </td>
 </tr>
 {% endfor %}
 </tbody></table></div>
+<p class="small text-muted">Temporary passwords are shown once, right after you create or reset an account. The person must choose their own password at first login. Passwords are stored hashed; nobody, including admins, can see them later.</p>
 {% endblock %}
