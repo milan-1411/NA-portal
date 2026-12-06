@@ -7,8 +7,19 @@
     <label class="form-label">CSV or Excel (.xlsx) file</label>{{ form.file }}
     <div class="form-check mt-3">{{ form.skip_invalid }} <label class="form-check-label" for="id_skip_invalid">{{ form.skip_invalid.label }}</label></div>
     <button class="btn btn-primary mt-3">Validate &amp; import</button>
-    <div class="form-text mt-2">Existing records are updated, not duplicated: {% if kind == 'startups' %}matched by registration ID{% else %}matched by email, otherwise by name + organization{% endif %}. If any row has a problem, nothing is imported unless you tick the box.</div>
+    <div class="form-text mt-2">Existing records are updated, not duplicated: {% if kind == 'startups' %}matched by registration ID{% else %}matched by email, otherwise by name + organization. Several form submissions from the same email are merged, keeping the latest{% endif %}. Blank cells never erase details already saved, so you can upload a second file later to fill in designation, organization and preferences. If any row has a problem, nothing is imported unless you tick the box.</div>
   </form>
+  {% if result and result.committed %}
+  <div class="card mt-3 border-success"><div class="card-body small">
+    <strong>{{ result.created }}</strong> created · <strong>{{ result.updated }}</strong> updated{% if result.merged %} · <strong>{{ result.merged }}</strong> duplicate row(s) in the file merged (latest submission kept){% endif %}{% if result.skipped %} · <strong>{{ result.skipped }}</strong> skipped{% endif %}
+  </div></div>
+  {% endif %}
+  {% if result and result.warnings %}
+  <div class="card mt-3 border-warning"><div class="card-body">
+    <h2 class="h6 text-warning-emphasis">{{ result.warnings|length }} imported record(s) need attention</h2>
+    <ul class="small mb-0" style="max-height:20rem;overflow:auto">{% for row, msg in result.warnings %}<li>Row {{ row }}: {{ msg }}</li>{% endfor %}</ul>
+  </div></div>
+  {% endif %}
   {% if result and result.errors %}
   <div class="card mt-3 border-danger"><div class="card-body">
     <h2 class="h6 text-danger">{{ result.errors|length }} row(s) with problems</h2>

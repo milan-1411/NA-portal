@@ -208,12 +208,20 @@ def investors(request):
     qs = Investor.objects.filter(event=event).prefetch_related("preferences__sector")
     if q:
         qs = qs.filter(Q(full_name__icontains=q) | Q(organization__icontains=q) | Q(email__icontains=q))
+    missing = request.GET.get("missing")
+    if missing == "prefs":
+        qs = qs.filter(preferences__isnull=True)
+    elif missing == "details":
+        qs = qs.filter(Q(designation="") | Q(organization=""))
+    qs = qs.distinct()
     slot = view_slot(request, event)
     seated = {c.investor_id: c.table for c in InvestorCheckIn.objects.filter(slot=slot, is_active=True).select_related("table")} if slot else {}
     page = Paginator(qs, 50).get_page(request.GET.get("page"))
     for inv in page:
         inv.seated_at = seated.get(inv.id)
-    return render(request, "admin/investors.html", {"page": page, "q": q, "section": "investors", "slot": slot})
+    no_prefs = Investor.objects.filter(event=event, is_active=True, preferences__isnull=True).count()
+    return render(request, "admin/investors.html", {"page": page, "q": q, "section": "investors", "slot": slot,
+                                                    "missing": missing, "no_prefs": no_prefs})
 
 
 @admin_required
@@ -257,7 +265,8 @@ def import_page(request, kind):
                 svc.log(event, A.IMPORT, f"{kind.title()} import: {result.created} created, {result.updated} updated, "
                         f"{result.skipped} skipped", request.user)
                 messages.success(request, f"Import done: {result.created} created, {result.updated} updated, "
-                                          f"{result.skipped} skipped.")
+                                          f"{result.skipped} skipped"
+                                          + (f", {result.merged} duplicate rows merged" if result.merged else "") + ".")
             else:
                 messages.error(request, f"Nothing imported: {len(result.errors)} row(s) have problems. Fix them, or tick "
                                         "'skip invalid rows'.")

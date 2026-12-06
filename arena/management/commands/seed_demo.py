@@ -14,15 +14,18 @@ from django.utils import timezone
 from directory.models import Investor, InvestorSectorPreference, Startup
 from events.models import Event, EventDay, EventSlot, Sector, Table
 
+# Standard sectors, matching the E-Summit startup registration form (codes = the form's values).
 SECTORS = [
-    ("Fintech", "fintech", "finance,financial services"),
-    ("AI / Deep Tech", "ai-deeptech", "ai,deep tech,artificial intelligence,deeptech"),
+    ("B2B Software / SaaS", "b2b_software_saas", "saas,b2b saas,enterprise,b2b software,saas / enterprise"),
+    ("Deep Tech", "deep_tech", "deeptech,ai,ai / deep tech,artificial intelligence,ai-deeptech"),
+    ("Healthcare", "healthcare", "health,healthtech,medtech"),
     ("Marketplace", "marketplace", "e-commerce,ecommerce,d2c"),
-    ("HealthTech", "healthtech", "health,healthcare,medtech"),
-    ("EdTech", "edtech", "education"),
-    ("CleanTech / Climate", "cleantech", "climate,cleantech,energy"),
-    ("SaaS / Enterprise", "saas", "saas,enterprise,b2b software"),
-    ("AgriTech", "agritech", "agriculture,agri"),
+    ("Consumer Goods & Services", "consumer_goods_services", "consumer,consumer goods,consumer services,fmcg"),
+    ("Energy & Environment", "energy_environment", "energy,environment,cleantech,climate,cleantech / climate"),
+    ("Fintech", "fintech", "finance,financial services"),
+    ("Web3 / Blockchain", "web3_blockchain", "web3,blockchain,crypto"),
+    ("Sector Agnostic", "sector_agnostic", "agnostic,any,all sectors"),
+    ("Other", "other", "others"),
 ]
 
 

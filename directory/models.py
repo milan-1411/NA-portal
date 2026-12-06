@@ -36,6 +36,17 @@ class Investor(models.Model):
         digits = "".join(ch for ch in self.phone if ch.isdigit())
         return digits[-4:]
 
+    @property
+    def slots_short(self):
+        """'12th December: Morning (10:00 AM ...), ...' -> '12 Dec AM, 12 Dec PM'."""
+        raw = (self.extra or {}).get("Slots attending", "")
+        out = []
+        for part in [p.strip() for p in raw.split("),") if p.strip()]:
+            day = part.split(":")[0].replace("th", "").replace("December", "Dec").strip()
+            when = "AM" if "Morning" in part else "PM" if "Evening" in part else ""
+            out.append(f"{day} {when}".strip())
+        return ", ".join(out)
+
     def ordered_preferences(self):
         return [p.sector for p in sorted(self.preferences.all(), key=lambda p: p.rank)]
 

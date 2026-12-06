@@ -3,23 +3,27 @@
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
   <h1 class="h3 mb-0">Investor Directory <span class="text-muted fs-6">{{ page.paginator.count }}</span></h1>
   <div class="d-flex gap-2">
-    <form class="d-flex gap-2"><input name="q" value="{{ q }}" class="form-control" placeholder="Search name, org, email"><button class="btn btn-outline-dark">Search</button></form>
+    <form class="d-flex gap-2"><input name="q" value="{{ q }}" class="form-control" placeholder="Search name, org, email">
+      <select name="missing" class="form-select w-auto"><option value="">All</option><option value="prefs" {% if missing == 'prefs' %}selected{% endif %}>Missing preferences</option><option value="details" {% if missing == 'details' %}selected{% endif %}>Missing designation/organization</option></select>
+      <button class="btn btn-outline-dark">Search</button></form>
     <a class="btn btn-outline-primary" href="{% url 'admin_import' 'investors' %}">Import</a>
     <a class="btn btn-primary text-nowrap" href="{% url 'admin_investor_new' %}">Add investor</a>
   </div>
 </div>
 <div class="table-responsive"><table class="table table-hover align-middle arena-table">
-<thead><tr><th>Name</th><th>Designation</th><th>Organization</th><th>Preferences</th><th>{{ slot.label|default:"Slot" }}</th><th></th></tr></thead>
+{% if no_prefs %}<div class="alert alert-warning py-2">{{ no_prefs }} investor(s) have no sector preferences yet, so Startup Finding can't show startups for them. <a href="?missing=prefs">See them</a>, then edit them or upload a file with the preference columns filled in.</div>{% endif %}
+<thead><tr><th>Name</th><th>Designation</th><th>Organization</th><th>Preferences</th><th>Slots attending</th><th>{{ slot.label|default:"Slot" }}</th><th></th></tr></thead>
 <tbody>
 {% for inv in page %}
 <tr class="{% if not inv.is_active %}text-muted{% endif %}">
   <td class="fw-semibold">{{ inv.full_name }}{% if not inv.is_active %} <span class="badge text-bg-secondary">inactive</span>{% endif %}<div class="small text-muted fw-normal">{{ inv.email }}</div></td>
   <td>{{ inv.designation }}</td><td>{{ inv.organization }}</td>
-  <td>{% for p in inv.ordered_preferences %}<span class="badge pref-badge">{{ forloop.counter }}. {{ p.name }}</span> {% endfor %}</td>
+  <td>{% for p in inv.ordered_preferences %}<span class="badge pref-badge">{{ forloop.counter }}. {{ p.name }}</span> {% empty %}<span class="badge text-bg-warning">none yet</span>{% endfor %}</td>
+  <td class="small text-muted">{{ inv.slots_short }}</td>
   <td>{% if inv.seated_at %}<span class="badge text-bg-success">{{ inv.seated_at }}</span>{% else %}<span class="text-muted small">not checked in</span>{% endif %}</td>
   <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{% url 'admin_investor_edit' inv.pk %}">Edit</a></td>
 </tr>
-{% empty %}<tr><td colspan="6" class="text-muted text-center py-4">No investors yet. Import a file or add one.</td></tr>{% endfor %}
+{% empty %}<tr><td colspan="7" class="text-muted text-center py-4">No investors yet. Import a file or add one.</td></tr>{% endfor %}
 </tbody></table></div>
 {% include "admin/_pager.html" %}
 {% endblock %}

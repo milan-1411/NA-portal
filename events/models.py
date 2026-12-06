@@ -99,14 +99,27 @@ class Sector(models.Model):
     def __str__(self):
         return self.name
 
+    @staticmethod
+    def normalize(value):
+        """'deep_tech', 'Deep-Tech' and ' deep  tech ' all become 'deep tech'."""
+        value = (value or "").strip().lower().replace("_", " ").replace("-", " ")
+        return " ".join(value.split())
+
     @classmethod
-    def lookup(cls, value):
-        value = (value or "").strip().lower()
+    def lookup(cls, value, cache=None):
+        value = cls.normalize(value)
         if not value:
             return None
-        for s in cls.objects.all():
-            names = {s.name.lower(), s.code.lower()} | {a.strip().lower() for a in s.aliases.split(",") if a.strip()}
-            if value in names:
+        sectors = cache if cache is not None else list(cls.objects.all())
+        # Exact code first, then name, then aliases, so an alias never beats a real code or name.
+        for s in sectors:
+            if value == cls.normalize(s.code):
+                return s
+        for s in sectors:
+            if value == cls.normalize(s.name):
+                return s
+        for s in sectors:
+            if value in {cls.normalize(a) for a in s.aliases.split(",") if a.strip()}:
                 return s
         return None
 

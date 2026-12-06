@@ -369,12 +369,43 @@ class ImportTests(ArenaFixture, TestCase):
         self.assertEqual(res.updated, 1)
         self.assertEqual(Startup.objects.get(registration_id="NA1").sector, self.ai)
 
-    def test_investor_import_duplicates(self):
+    def test_investor_import_duplicates_merge_and_blanks_keep_data(self):
         csv = (b"Full Name,Organization,Email,Preference 1,Preference 2,Preference 3\n"
-               b"Asha,Fund,asha@x.com,Fintech,AI,Marketplace\nAsha Again,Fund,ASHA@x.com,Fintech,,\n")
+               b"Asha,Fund,asha@x.com,Fintech,AI,Marketplace\nAsha K,Fund,ASHA@x.com,,,\n")
         res = importers.import_investors(self.event, SimpleUploadedFile("i.csv", csv))
-        self.assertFalse(res.committed)
-        self.assertIn("duplicate", res.errors[0][1])
+        self.assertEqual((res.created, res.merged), (1, 1))
+        inv = Investor.objects.get(email="asha@x.com")
+        self.assertEqual(inv.full_name, "Asha K")
+        self.assertEqual(len(inv.ordered_preferences()), 3)
+        # a later file without preferences or organization does not erase them
+        form = (b"Timestamp,Email Address,Full Name,Contact Number,Which slot will you be attending?\n"
+                b"11/23/2026 18:06:22,asha@x.com,Asha K,0982,\"12th December: Morning (10:00 AM to 1:00 PM)\"\n"
+                b"11/23/2026 18:07:00,new@x.com,New Person,123,\n")
+        res = importers.import_investors(self.event, SimpleUploadedFile("form.csv", form))
+        self.assertEqual((res.created, res.updated), (1, 1))
+        inv.refresh_from_db()
+        self.assertEqual((inv.organization, len(inv.ordered_preferences()), inv.phone), ("Fund", 3, "0982"))
+        self.assertEqual(inv.slots_short, "12 Dec AM")
+        self.assertTrue(any("New Person" in w for _, w in res.warnings))
+
+    def test_investor_import_shortens_long_designation(self):
+        csv = b"Full Name,Email,Designation\nLong,l@x.com," + b"Advisor " * 40 + b"\n"
+        res = importers.import_investors(self.event, SimpleUploadedFile("i.csv", csv))
+        self.assertTrue(res.committed, res.errors)
+        self.assertEqual(len(Investor.objects.get(email="l@x.com").designation), 200)
+        self.assertTrue(any("shortened" in w for _, w in res.warnings))
+
+    def test_esummit_startup_export(self):
+        Sector.objects.create(name="Deep Tech", code="deep_tech")
+        csv = (b"id,date_created,user,startup_name,sector,email,contact_number,registration_mail_status,user_name,website\n"
+               b"481,2026-12-06 21:37:29,6455,Latentbee,deep_tech,a@x.com,9820,TO_SEND,Yogesh,https://l.com\n"
+               b"482,2026-12-06 21:38:00,6456,Latentbee ,fintech,b@x.com,9821,TO_SEND,Ravi,\n")
+        res = importers.import_startups(self.event, SimpleUploadedFile("s.csv", csv))
+        self.assertTrue(res.committed, res.errors)
+        s = Startup.objects.get(registration_id="481")
+        self.assertEqual((s.name, s.sector.code, s.contact_name, s.phone), ("Latentbee", "deep_tech", "Yogesh", "9820"))
+        self.assertEqual(s.extra, {"website": "https://l.com"})
+        self.assertEqual(len(res.warnings), 1)  # same name registered twice
 
 
 class ViewTests(ArenaFixture, TestCase):
