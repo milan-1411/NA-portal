@@ -2,52 +2,55 @@
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
   <div><h1 class="h3 mb-0">Investor Check-In</h1>
-    <div class="text-muted">{% if show == 'all_slots' %}History for all slots{% else %}{{ slot.label|default:"No slot" }}{% if show == 'active' %} · {{ rows|length }} checked in{% if not_checked %}, {{ not_checked }} not yet{% endif %}{% endif %}{% endif %}</div></div>
+    <div class="text-muted">{% if show == 'history' %}Full history, including earlier sessions{% else %}{{ rows|length }} checked in{% if not_checked %}, {{ not_checked }} not yet{% endif %}{% endif %}</div></div>
   <form class="d-flex flex-wrap gap-2">
-    <select name="slot" class="form-select w-auto" onchange="this.form.submit()">{% for s in slots %}<option value="{{ s.pk }}" {% if slot and s.pk == slot.pk %}selected{% endif %}>{{ s.label }}{% if s.pk == arena_slot.pk %} (current){% endif %}</option>{% endfor %}</select>
     <select name="show" class="form-select w-auto" onchange="this.form.submit()">
       <option value="active" {% if show == 'active' %}selected{% endif %}>Checked in now</option>
-      <option value="slot" {% if show == 'slot' %}selected{% endif %}>This slot incl. removed/moved</option>
-      <option value="all_slots" {% if show == 'all_slots' %}selected{% endif %}>All slots (history)</option>
+      <option value="history" {% if show == 'history' %}selected{% endif %}>History (incl. cleared, removed, moved)</option>
     </select>
     <input name="q" value="{{ q }}" class="form-control w-auto" placeholder="Name or organization">
     <button class="btn btn-outline-dark">Filter</button>
   </form>
 </div>
-<p class="small text-muted">Investors check in with the common QR code (<a href="{% url 'admin_investor_qr' %}">show it</a>). Switching to the next slot starts an empty list; earlier slots stay here as history.</p>
+<p class="small text-muted">Investors check in with the common QR code (<a href="{% url 'admin_investor_qr' %}">show it</a>). The same code works for every session. When a session ends, use <strong>End of session</strong> below to clear the list for the next one; cleared check-ins stay in the history.</p>
 <div class="table-responsive"><table class="table align-middle arena-table">
-<thead><tr><th>Table</th><th>Investor</th><th>Organization</th><th>Designation</th><th>Sector preferences</th><th>Day / slot</th><th>Check-in</th><th class="text-end">Correct</th></tr></thead>
+<thead><tr><th>Table</th><th>Investor</th><th>Organization</th><th>Designation</th><th>Sector preferences</th><th>Check-in</th><th class="text-end">Correct</th></tr></thead>
 <tbody>
 {% for c in rows %}
 <tr class="{% if not c.is_active %}text-muted{% endif %}">
   <td class="fw-bold fs-5">{{ c.table.number }}</td>
   <td class="fw-semibold">{{ c.investor.full_name }}</td><td>{{ c.investor.organization }}</td><td>{{ c.investor.designation }}</td>
   <td>{% for p in c.investor.ordered_preferences %}<span class="badge pref-badge">{{ forloop.counter }}. {{ p.name }}</span> {% endfor %}</td>
-  <td class="small">{{ c.slot.day.label }}<br>{{ c.slot.name }}</td>
-  <td class="small">{% if c.is_active %}<span class="badge text-bg-success">Checked in</span>{% else %}<span class="badge text-bg-secondary">Ended {{ c.ended_at|time:"H:i" }}</span>{% endif %}<br>{{ c.checked_in_at|time:"H:i" }} · {{ c.get_method_display }}{% if c.checked_in_by %} by {{ c.checked_in_by }}{% endif %}</td>
+  <td class="small">{% if c.is_active %}<span class="badge text-bg-success">Checked in</span>{% else %}<span class="badge text-bg-secondary">Ended {{ c.ended_at|date:"d M H:i" }}</span>{% endif %}<br>{{ c.checked_in_at|date:"d M H:i" }} · {{ c.get_method_display }}{% if c.checked_in_by %} by {{ c.checked_in_by }}{% endif %}</td>
   <td class="text-end text-nowrap">
-    {% if c.is_active and c.slot_id == slot.pk %}
-    <form method="post" action="{% url 'admin_investor_checkin_action' %}?slot={{ slot.pk }}" class="d-inline-flex gap-1">{% csrf_token %}
+    {% if c.is_active %}
+    <form method="post" action="{% url 'admin_investor_checkin_action' %}" class="d-inline-flex gap-1">{% csrf_token %}
       <input type="hidden" name="op" value="move"><input type="hidden" name="investor_id" value="{{ c.investor_id }}">
       <input name="table_number" class="form-control form-control-sm tbl-input" placeholder="Tbl" inputmode="numeric" required>
       <button class="btn btn-sm btn-outline-primary">Move</button></form>
-    <form method="post" action="{% url 'admin_investor_checkin_action' %}?slot={{ slot.pk }}" class="d-inline" data-confirm="Remove {{ c.investor.full_name }}'s check-in at Table {{ c.table.number }}? (Kept in history.)">{% csrf_token %}
+    <form method="post" action="{% url 'admin_investor_checkin_action' %}" class="d-inline" data-confirm="Remove {{ c.investor.full_name }}'s check-in at Table {{ c.table.number }}? (Kept in history.)">{% csrf_token %}
       <input type="hidden" name="op" value="remove"><input type="hidden" name="checkin_id" value="{{ c.pk }}">
       <button class="btn btn-sm btn-outline-danger">Remove</button></form>
     {% endif %}
   </td>
 </tr>
-{% empty %}<tr><td colspan="8" class="text-center text-muted py-4">No investor check-ins here yet.</td></tr>{% endfor %}
+{% empty %}<tr><td colspan="7" class="text-center text-muted py-4">No investor check-ins here yet.</td></tr>{% endfor %}
 </tbody></table></div>
-{% if slot and show != 'all_slots' %}
+{% if show != 'history' %}
 <div class="card card-body mt-3" style="max-width:40rem">
   <h2 class="h6">Check an investor in manually</h2>
-  <form method="post" action="{% url 'admin_investor_checkin_action' %}?slot={{ slot.pk }}" class="d-flex gap-2">{% csrf_token %}
+  <form method="post" action="{% url 'admin_investor_checkin_action' %}" class="d-flex gap-2">{% csrf_token %}
     <input type="hidden" name="op" value="add">
     <select name="investor_id" class="form-select" required><option value="">Choose investor…</option>{% for inv in investors %}<option value="{{ inv.pk }}">{{ inv.full_name }} — {{ inv.organization }}</option>{% endfor %}</select>
     <input name="table_number" class="form-control" placeholder="Table" style="width:6rem" inputmode="numeric" required>
     <button class="btn btn-primary">Check in</button>
   </form>
 </div>
+<form method="post" action="{% url 'admin_investor_checkin_action' %}" class="card card-body mt-3 border-danger" style="max-width:40rem" data-confirm="End of session: clear ALL investor check-ins? Every table becomes empty and investors scan the same QR again next session.">{% csrf_token %}
+  <input type="hidden" name="op" value="clear_all">
+  <h2 class="h6 text-danger">End of session</h2>
+  <p class="small mb-2">Clears every investor from their table so the next session starts empty. All meetings must be ended first. The records stay in the history.</p>
+  <button class="btn btn-outline-danger">Clear all investor check-ins</button>
+</form>
 {% endif %}
 {% endblock %}

@@ -153,7 +153,7 @@ def checkin_startup(slot, startup_id, user):
             raise ArenaError(f"{startup.name} has been removed. An admin can restore it.")
         existing = StartupCheckIn.objects.filter(slot=slot, startup=startup).first()
         if existing:
-            raise ArenaError(f"{startup.name} is already checked in for this slot (at {_tm(existing.checked_in_at)}).")
+            raise ArenaError(f"{startup.name} is already checked in (at {_tm(existing.checked_in_at)}).")
         now = timezone.now()
         try:
             with transaction.atomic():
@@ -188,9 +188,9 @@ def investor_checkin(slot, table, investor_id, user=None, method=InvestorCheckIn
         investor = Investor.objects.select_for_update(of=("self",)).get(pk=investor_id, event=event, is_active=True)
         mine = InvestorCheckIn.objects.filter(slot=slot, investor=investor, is_active=True).select_related("table").first()
         if mine and mine.table_id == table.id:
-            raise ArenaError(f"You are already checked in at {table} for {slot.label}.")
+            raise ArenaError(f"You are already checked in at {table}.")
         if mine:
-            raise ArenaError(f"You are already checked in at {mine.table} for this slot. Please ask an organizer to move you.")
+            raise ArenaError(f"You are already checked in at {mine.table}. Please ask an organizer to move you.")
         occupant = InvestorCheckIn.objects.filter(slot=slot, table=table, is_active=True).select_related("investor").first()
         if not occupant:
             try:
@@ -327,12 +327,12 @@ def start_session(slot, table, startup_id, user, confirm_off_sector=False):
             raise ArenaError(f"{startup.name} has already completed both rounds.")
         entry = StartupCheckIn.objects.select_for_update(of=("self",)).filter(slot=slot, startup=startup).first()
         if not entry:
-            raise ArenaError(f"{startup.name} is not checked in for {slot.label}. Check it in at the registration desk first.")
+            raise ArenaError(f"{startup.name} is not checked in. Check it in at the registration desk first.")
         busy = MentorshipSession.objects.filter(startup=startup, status=SS.ACTIVE).select_related("table").first()
         if busy:
             raise ArenaError(f"{startup.name} was just assigned to {busy.table} (started {_tm(busy.started_at)}). It is no longer available.")
         if entry.status in (QS.COMPLETED, QS.EXITED):
-            raise ArenaError(f"{startup.name} is {entry.get_status_display()} for this slot.")
+            raise ArenaError(f"{startup.name} is {entry.get_status_display()}.")
         ci = InvestorCheckIn.objects.select_for_update(of=("self",)).filter(slot=slot, table=table, is_active=True).select_related("investor").first()
         if not ci:
             raise ArenaError(f"No investor is checked in at {table}.")
@@ -343,10 +343,12 @@ def start_session(slot, table, startup_id, user, confirm_off_sector=False):
         met = MentorshipSession.objects.filter(startup=startup, investor=investor, status=SS.COMPLETED).select_related("slot__day").first()
         if met:
             raise ArenaError(
-                f"Blocked: {startup.name} already met {investor.full_name} ({met.slot.label}). "
+                f"Blocked: {startup.name} already met {investor.full_name} "
+                f"({timezone.localtime(met.started_at):%d %b %H:%M}). "
                 "A startup cannot meet the same investor twice.")
         prefs = list(investor.preferences.values_list("sector_id", flat=True))
-        if prefs and startup.sector_id not in prefs and not confirm_off_sector:
+        agnostic = investor.preferences.filter(sector__code="sector_agnostic").exists()
+        if prefs and not agnostic and startup.sector_id not in prefs and not confirm_off_sector:
             raise NeedsConfirmation(
                 f"{startup.name} is in {startup.sector}, which is not one of {investor.full_name}'s preferred sectors. Start anyway?")
 
@@ -647,7 +649,7 @@ def table_states(slot, tables=None):
         st.reasons += [f.reason for f in st.flags]
         if st.session:
             if st.session.slot_id != slot.id:
-                st.reasons.append(f"Session left open from {st.session.slot.label}")
+                st.reasons.append("Session left open from earlier")
             over = st.session.overrun_seconds(now)
             if over > event.attention_overrun_minutes * 60:
                 st.reasons.append(f"Session {over // 60} min over time")
@@ -658,29 +660,77 @@ def table_states(slot, tables=None):
 def startup_finding(slot, table):
     """Filter (never recommend) startups for the investor at a table.
 
-    Returns (checkin, groups) where groups is a list of (rank, sector, entries)
-    in the investor's preference order. Entries keep waiting-list order:
-    zero-round first, then one-round, FIFO inside each.
+    Returns (checkin, result). result is a dict:
+      prefs     [(rank, sector)] in the investor's order
+      round0    waiting startups in the investor's sectors with no round yet (queue order)
+      round1    the same with one round done
+      in_arena  startups in the investor's sectors that are at another table in their first round:
+                they can come here next. Soonest to finish first; each has .session for the timer.
+      others    waiting startups outside the investor's sectors (last resort), queue order
+    Startups that already met this investor, finished both rounds, or left are never listed.
+    An investor with no preferences, or with "Sector Agnostic", matches every sector.
     """
     ci = active_investor_checkin(slot, table)
     if not ci:
-        return None, []
+        return None, {}
     investor = ci.investor
-    prefs = sorted(investor.preferences.all(), key=lambda p: p.rank)
+    prefs = sorted(investor.preferences.select_related("sector"), key=lambda p: p.rank)
     met_ids = set(MentorshipSession.objects.filter(investor=investor, status=SS.COMPLETED).values_list("startup_id", flat=True))
-    pref_sector_ids = [p.sector_id for p in prefs]
+    rank_of = {p.sector_id: p.rank for p in prefs}
+    any_sector = not prefs or any(p.sector.code == "sector_agnostic" for p in prefs)
+
+    def matches(e):
+        return any_sector or e.startup.sector_id in rank_of
+
     entries = [
-        e for e in waitlist(slot)
-        if e.startup.status == Startup.Status.ACTIVE
-        and e.startup.rounds_completed < 2
-        and e.startup_id not in met_ids
-        and e.startup.sector_id in pref_sector_ids
+        e for e in waitlist(slot, include_in_session=True)
+        if e.startup.status == Startup.Status.ACTIVE and e.startup.rounds_completed < 2 and e.startup_id not in met_ids
     ]
     last = last_investor_map([e.startup_id for e in entries if e.startup.rounds_completed])
     for e in entries:
         e.previous_investor = last.get(e.startup_id)
-    groups = [(p.rank, p.sector, [e for e in entries if e.startup.sector_id == p.sector_id]) for p in prefs]
-    return ci, groups
+        e.pref_rank = rank_of.get(e.startup.sector_id)
+        e.session = e.current_session
+    waiting = [e for e in entries if e.status in StartupCheckIn.WAITLIST_STATUSES]
+    in_session = [e for e in entries if e.status in StartupCheckIn.IN_SESSION_STATUSES and e.session
+                  and e.session.status == SS.ACTIVE and e.session.table_id != table.id]
+    result = {
+        "prefs": [(p.rank, p.sector) for p in prefs],
+        "any_sector": any_sector,
+        "round0": [e for e in waiting if matches(e) and e.startup.rounds_completed == 0],
+        "round1": [e for e in waiting if matches(e) and e.startup.rounds_completed == 1],
+        # a startup in its first round can still have a second; one in its second round is done after it
+        "in_arena": sorted([e for e in in_session if matches(e) and e.startup.rounds_completed == 0],
+                           key=lambda e: e.session.planned_end),
+        "others": [] if any_sector else [e for e in waiting if not matches(e)],
+    }
+    return ci, result
+
+
+def clear_investor_checkins(slot, user):
+    """End of a session: every investor leaves their table. Records are kept as history, and the
+    same common QR code works again for the next session."""
+    with transaction.atomic():
+        busy = sorted(MentorshipSession.objects.filter(slot=slot, status=SS.ACTIVE).values_list("table__number", flat=True))
+        if busy:
+            raise ArenaError("Meetings are still running at table(s) " + ", ".join(map(str, busy))
+                             + ". End or cancel them first.")
+        n = InvestorCheckIn.objects.filter(slot=slot, is_active=True).update(is_active=False, ended_at=timezone.now())
+        log(slot.day.event, A.CHECKIN_CORRECTED, f"End of session: {n} investor check-ins cleared", user, slot)
+    broadcast(slot.id, "tables", "stats")
+    return n
+
+
+def clear_waiting_startups(slot, user):
+    """End of a session: remove waiting startups' check-ins (they scan in again next time).
+    Their round counts and meeting history are kept. Startups at a table are not touched."""
+    with transaction.atomic():
+        qs = StartupCheckIn.objects.filter(slot=slot, status__in=StartupCheckIn.WAITLIST_STATUSES)
+        n = qs.count()
+        qs.delete()
+        log(slot.day.event, A.CHECKIN_CORRECTED, f"End of session: {n} waiting startups cleared", user, slot)
+    broadcast(slot.id, "waitlist", "stats")
+    return n
 
 
 def dashboard_stats(event, slot, sector=None):
@@ -729,8 +779,10 @@ def startup_display_status(startup, entry):
 
 
 def current_slot_or_error(event):
+    if event:
+        event.ensure_session()
     if not event or not event.current_slot_id:
-        raise ArenaError("No active event slot. An admin must set the current slot.")
+        raise ArenaError("No active event. An admin must create it in Setup.")
     return EventSlot.objects.select_related("day__event").get(pk=event.current_slot_id)
 
 

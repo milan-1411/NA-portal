@@ -1,6 +1,6 @@
 <div class="row g-2 stat-row">
   <div class="col-6 col-md-3 col-xl"><div class="stat"><div class="v">{{ stats.startups_total }}</div><div class="l">Startups registered</div></div></div>
-  <div class="col-6 col-md-3 col-xl"><div class="stat"><div class="v">{{ stats.checked_in|default:0 }}</div><div class="l">Checked in (slot)</div></div></div>
+  <div class="col-6 col-md-3 col-xl"><div class="stat"><div class="v">{{ stats.checked_in|default:0 }}</div><div class="l">Startups checked in</div></div></div>
   <div class="col-6 col-md-3 col-xl"><div class="stat"><div class="v">{{ stats.waiting|default:0 }}</div><div class="l">Waiting</div></div></div>
   <div class="col-6 col-md-3 col-xl"><div class="stat accent"><div class="v">{{ stats.in_session|default:0 }}</div><div class="l">In mentorship</div></div></div>
   <div class="col-6 col-md-3 col-xl"><div class="stat"><div class="v">{{ stats.round1_done }}</div><div class="l">Round 1 done</div></div></div>
@@ -14,5 +14,4 @@
   <div class="col-6 col-md-3 col-xl"><div class="stat"><div class="v">{{ stats.tables_occupied|default:0 }}</div><div class="l">Occupied</div></div></div>
   <div class="col-6 col-md-3 col-xl"><div class="stat"><div class="v">{{ stats.tables_available|default:0 }}</div><div class="l">Available</div></div></div>
   <div class="col-6 col-md-3 col-xl"><div class="stat accent"><div class="v">{{ stats.active_sessions|default:0 }}</div><div class="l">Active sessions</div></div></div>
-  <div class="col-12 col-md-6 col-xl"><div class="stat"><div class="v fs-6 pt-2">{{ slot.label|default:"—" }}</div><div class="l">Day and slot</div></div></div>
 </div>

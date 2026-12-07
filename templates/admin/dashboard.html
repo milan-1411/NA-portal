@@ -2,11 +2,8 @@
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
   <div><h1 class="h3 mb-0">Dashboard</h1>
-    <div class="text-muted">Current event slot: <strong>{{ arena_slot.label|default:"not set" }}</strong>{% if slot and arena_slot and slot.id != arena_slot.id %} · viewing <strong>{{ slot.label }}</strong>{% endif %}</div></div>
+    <div class="text-muted">Live arena overview</div></div>
   <form method="get" class="d-flex flex-wrap gap-2">
-    <select name="slot" class="form-select w-auto" onchange="this.form.submit()">
-      {% for s in slots %}<option value="{{ s.pk }}" {% if slot and s.pk == slot.pk %}selected{% endif %}>{{ s.label }}{% if s.pk == arena_slot.pk %} (current){% endif %}</option>{% endfor %}
-    </select>
     <select name="sector" class="form-select w-auto" onchange="this.form.submit()">
       <option value="">All sectors</option>
       {% for s in sectors %}<option value="{{ s.pk }}" {% if sector and s.pk == sector.pk %}selected{% endif %}>{{ s.name }}</option>{% endfor %}

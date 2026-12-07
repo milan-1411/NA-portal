@@ -12,43 +12,31 @@
       <div class="text-muted">{{ checkin.investor.designation }}{% if checkin.investor.organization %}, {{ checkin.investor.organization }}{% endif %}</div>
     </div>
     <div class="text-end">
-      {% for rank, sector, entries in groups %}<span class="badge pref-badge fs-6">{{ rank }}. {{ sector }}</span> {% endfor %}
+      {% for rank, sector in found.prefs %}<span class="badge pref-badge fs-6">{{ rank }}. {{ sector }}</span> {% empty %}<span class="badge text-bg-secondary">No preferences: all sectors</span>{% endfor %}
       {% if active %}<div class="mt-2"><span class="badge text-bg-warning">In session with {{ active.startup.name }}</span></div>{% endif %}
     </div>
   </div></div>
-  {% for rank, sector, entries in groups %}
-    <div class="d-flex align-items-baseline gap-2 mt-3 mb-2">
-      <h2 class="h5 mb-0">Preference {{ rank }}: {{ sector }}</h2><span class="badge text-bg-dark">{{ entries|length }}</span>
-    </div>
-    {% if entries %}
-    <div class="table-responsive"><table class="table table-sm align-middle arena-table">
-      <thead><tr><th>Queue #</th><th>Startup</th><th>Rounds completed</th><th>Current status</th><th>Previous investor</th><th>Registered</th><th class="text-end"></th></tr></thead>
-      <tbody>
-      {% for e in entries %}
-        <tr>
-          <td class="fw-bold fs-5">{{ e.position }}</td>
-          <td><div class="fw-semibold">{{ e.startup.name }}</div><div class="small text-muted">{{ e.startup.registration_id }} · {{ e.startup.sector }}</div></td>
-          <td>{{ e.startup.rounds_completed }}</td>
-          <td>{% include "partials/queue_badge.html" %}</td>
-          <td class="small">{{ e.previous_investor.full_name|default:"–" }}</td>
-          <td class="small text-muted">{{ e.startup.registered_at|date:"d M H:i"|default:"–" }}</td>
-          <td class="text-end text-nowrap">
+  {% with head='<thead><tr><th>Queue #</th><th>Startup</th><th>Rounds</th><th>Status</th><th>Previous investor</th><th></th></tr></thead>' %}
+  <div class="d-flex align-items-baseline gap-2 mt-3 mb-2"><h2 class="h5 mb-0">1. Waiting, no round yet</h2><span class="badge text-bg-dark">{{ found.round0|length }}</span><span class="small text-muted">in this investor's sectors</span></div>
+  {% if found.round0 %}<div class="table-responsive"><table class="table table-sm align-middle arena-table">{{ head|safe }}<tbody>
+    {% for e in found.round0 %}{% include "organizer/_finding_row.html" %}{% endfor %}</tbody></table></div>
+  {% else %}<div class="text-muted small mb-2">None waiting.</div>{% endif %}
 
-            {% if is_mine and not active %}
-            <form method="post" action="{% url 'org_start_session' %}" class="d-inline" data-confirm="Start a session: {{ e.startup.name }} at Table {{ table.number }}?">{% csrf_token %}
-              <input type="hidden" name="table_id" value="{{ table.pk }}">
-              <input type="hidden" name="startup" value="{{ e.startup.registration_id }}">
-              <input type="hidden" name="next" value="{% url 'org_arena' %}">
-              <button class="btn btn-sm btn-success">Arrived · start</button></form>
-            {% endif %}
-          </td>
-        </tr>
-      {% endfor %}
-      </tbody></table></div>
-    {% else %}
-      <div class="text-muted small mb-2">No eligible startups waiting in {{ sector }}.</div>
-    {% endif %}
-  {% empty %}
-    <div class="alert alert-warning">This investor has no sector preferences on file.</div>
-  {% endfor %}
+  <div class="d-flex align-items-baseline gap-2 mt-3 mb-2"><h2 class="h5 mb-0">2. Waiting, one round done</h2><span class="badge text-bg-dark">{{ found.round1|length }}</span><span class="small text-muted">in this investor's sectors</span></div>
+  {% if found.round1 %}<div class="table-responsive"><table class="table table-sm align-middle arena-table">{{ head|safe }}<tbody>
+    {% for e in found.round1 %}{% include "organizer/_finding_row.html" %}{% endfor %}</tbody></table></div>
+  {% else %}<div class="text-muted small mb-2">None waiting.</div>{% endif %}
+
+  <div class="d-flex align-items-baseline gap-2 mt-4 mb-2"><h2 class="h5 mb-0">3. Matching startups at other tables</h2><span class="badge text-bg-dark">{{ found.in_arena|length }}</span><span class="small text-muted">in their first round · soonest to finish first</span></div>
+  {% if found.in_arena %}<div class="table-responsive"><table class="table table-sm align-middle arena-table"><thead><tr><th>Table</th><th>Startup</th><th>Rounds</th><th>Time left</th><th>Previous investor</th><th></th></tr></thead><tbody>
+    {% for e in found.in_arena %}{% include "organizer/_finding_row.html" with in_arena=True %}{% endfor %}</tbody></table></div>
+  {% else %}<div class="text-muted small mb-2">None in the arena right now.</div>{% endif %}
+
+  {% if not found.any_sector %}
+  <div class="d-flex align-items-baseline gap-2 mt-4 mb-2"><h2 class="h5 mb-0">4. Other waiting startups</h2><span class="badge text-bg-dark">{{ found.others|length }}</span><span class="small text-muted">not in this investor's sectors · last resort</span></div>
+  {% if found.others %}<div class="table-responsive"><table class="table table-sm align-middle arena-table">{{ head|safe }}<tbody>
+    {% for e in found.others %}{% include "organizer/_finding_row.html" %}{% endfor %}</tbody></table></div>
+  {% else %}<div class="text-muted small mb-2">Nobody else is waiting.</div>{% endif %}
+  {% endif %}
+  {% endwith %}
 {% endif %}

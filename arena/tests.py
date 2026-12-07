@@ -1,3 +1,4 @@
+import io
 import threading
 from datetime import timedelta
 
@@ -196,13 +197,39 @@ class RulesTests(ArenaFixture, TestCase):
         svc.end_session(svc.start_session(self.slot1, self.tables[1], f1.id, self.org).id, self.org)
         svc.end_session(svc.start_session(self.slot1, self.tables[0], done.id, self.org).id, self.org)
         svc.start_session(self.slot1, self.tables[2], busy.id, self.org2)
-        ci, groups = svc.startup_finding(self.slot1, self.tables[0])
+        ci, found = svc.startup_finding(self.slot1, self.tables[0])
         self.assertEqual(ci.investor, self.inv[0])
-        self.assertEqual([g[1] for g in groups], [self.fin, self.ai, self.mkt])
-        self.assertEqual([e.startup.name for e in groups[0][2]], ["S1", "S5"])  # zero-round first
-        self.assertEqual([e.startup.name for e in groups[1][2]], ["S2"])  # busy excluded
-        self.assertEqual([e.startup.name for e in groups[2][2]], ["S3"])
-        self.assertEqual(groups[0][2][1].previous_investor, self.inv[1])
+        self.assertEqual([sec for _, sec in found["prefs"]], [self.fin, self.ai, self.mkt])
+        names = lambda key: [e.startup.name for e in found[key]]
+        self.assertEqual(names("round0"), ["S1", "S2", "S3"])  # queue order, investor's sectors only
+        self.assertEqual(names("round1"), ["S5"])
+        self.assertEqual(found["round1"][0].previous_investor, self.inv[1])
+        self.assertEqual(names("in_arena"), ["S7"])  # at table 3 in its first round, with a timer
+        self.assertEqual(found["in_arena"][0].session.table, self.tables[2])
+        self.assertEqual(names("others"), ["S4"])  # outside the sectors: last resort
+        # the page shows all four sections and the timer
+        c = Client()
+        c.force_login(self.org)
+        r = c.get(reverse("org_finding_partial"), {"table": self.tables[0].number})
+        for text in ("Waiting, no round yet", "one round done", "at other tables", "Other waiting startups", "arena-timer"):
+            self.assertContains(r, text)
+
+    def test_end_of_session_clears_checkins(self):
+        a, b = self.startup(1), self.startup(2)
+        self.checkin(a)
+        self.checkin(b)
+        self.seat(0, 0)
+        s = svc.start_session(self.slot1, self.tables[0], a.id, self.org)
+        with self.assertRaises(svc.ArenaError):  # a meeting is still running
+            svc.clear_investor_checkins(self.slot1, self.admin)
+        svc.end_session(s.id, self.org)
+        self.assertEqual(svc.clear_investor_checkins(self.slot1, self.admin), 1)
+        self.assertFalse(InvestorCheckIn.objects.filter(is_active=True).exists())
+        self.seat(0, 1)  # the same investor checks in again next session
+        self.assertEqual(svc.clear_waiting_startups(self.slot1, self.admin), 2)
+        a.refresh_from_db()
+        self.assertEqual(a.rounds_completed, 1)  # rounds are kept
+        self.checkin(a)  # and they can scan in again
 
     def test_admin_override_and_round_correction(self):
         a = self.startup(1)
@@ -514,6 +541,24 @@ class ViewTests(ArenaFixture, TestCase):
         self.assertFalse(Startup.objects.filter(pk=demo.pk).exists())
         self.assertTrue(Startup.objects.filter(pk=real.pk).exists())
         self.assertFalse(Sec.objects.filter(code="edtech").exists())
+
+    def test_every_startup_gets_qr_and_list_export(self):
+        Sector.objects.get_or_create(name="Deep Tech", code="deep_tech")
+        importers.import_startups(self.event, SimpleUploadedFile(
+            "s.csv", b"id,startup_name,sector,email\n9001,Qa,deep_tech,a@x.com\n9002,Qb,deep_tech,b@x.com\n"))
+        a, b = Startup.objects.get(registration_id="9001"), Startup.objects.get(registration_id="9002")
+        self.assertTrue(a.qr_token and b.qr_token and a.qr_token != b.qr_token)
+        r = Client().get(reverse("startup_qr_image", args=[a.qr_token]))  # public, for mail merge
+        self.assertEqual((r.status_code, r["Content-Type"]), (200, "image/png"))
+        self.assertEqual(Client().get(reverse("startup_qr_image", args=["x" * 32])).status_code, 404)
+        c = Client()
+        c.force_login(self.admin)
+        r = c.get(reverse("admin_startup_qr"), {"download": "xlsx"})
+        from openpyxl import load_workbook
+        ws = load_workbook(io.BytesIO(r.content)).active
+        rows = {row[0]: row for row in ws.iter_rows(min_row=2, values_only=True)}
+        self.assertIn(a.qr_token, rows["9001"][8])
+        self.assertTrue(rows["9001"][9].startswith("=IMAGE("))
 
     def test_scan_shows_cofounders(self):
         a = self.startup(1)

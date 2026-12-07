@@ -51,7 +51,7 @@ def start_session(request):
 
     def go():
         if not slot:
-            raise svc.ArenaError("No current slot.")
+            raise svc.ArenaError("No active event.")
         if not table:
             raise svc.ArenaError("Choose a table.")
         if not startup:
@@ -137,8 +137,8 @@ def finding_partial(request):
         if table and not mine:
             ctx["not_mine"] = True
         elif table:
-            ci, groups = svc.startup_finding(slot, table)
-            ctx.update(checkin=ci, groups=groups,
+            ci, found = svc.startup_finding(slot, table)
+            ctx.update(checkin=ci, found=found,
                        active=MentorshipSession.objects.filter(table=table, status="active").select_related("startup").first(),
                        is_mine=True)
     return render(request, "organizer/_finding_results.html", ctx)

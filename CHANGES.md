@@ -79,3 +79,15 @@ Tested on a copy that had live sessions and Called/Dispatched startups: every ro
 - Import startups page lists the co-founder columns; the blank template includes Cofounder 1–4 Name/Email/Contact.
 - Setup page: "Remove demo data" button (type DELETE). Deletes only example.com demo startups/investors with their
   sessions and check-ins, then unused non-standard sectors. Shown only while demo records exist.
+
+## Dec 7: no days/slots, end-of-session clearing, fuller Startup Finding
+- Days and slots are gone from every page. Internally the event keeps one running session (one EventSlot,
+  created by `Event.ensure_session()` on deploy), so check-ins, timers and history work as before.
+- Investor Check-In: "Clear all investor check-ins" at the end of each session (refused while meetings run).
+  The common QR works again for the next session; cleared rows stay in History.
+- Startup Check-In: optional "Clear waiting startups" (e.g. end of day). Round counts are kept.
+- Startup Finding sections: 1) waiting, no round, in investor's sectors; 2) waiting, one round; 3) matching
+  startups at other tables in their first round, with live time left; 4) other waiting startups (last resort).
+  An investor with no preferences or "Sector Agnostic" matches every sector.
+- Startup QR codes page: "Download startup list with QR codes (.xlsx)" (one row per startup with a public QR image
+  link and an =IMAGE() column for Google Sheets mail merge). Public QR picture route /qr/<token>.png.

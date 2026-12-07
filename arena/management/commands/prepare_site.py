@@ -26,6 +26,11 @@ class Command(BaseCommand):
         else:
             call_command("seed_demo", sectors_only=True)
 
+        from events.models import Event
+        event = Event.active()
+        if event:
+            event.ensure_session()
+
         if password and not User.objects.filter(username="admin").exists():
             User.objects.create_superuser(username="admin", password=password, role="admin",
                                           first_name="Arena", last_name="Admin")

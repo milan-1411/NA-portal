@@ -29,7 +29,7 @@ A = ActivityLog.Action
 
 
 def _slot_qs(slot):
-    return f"?slot={slot.pk}" if slot else ""
+    return ""  # days and slots are no longer chosen on any page
 
 
 # ------------------------------------------------------------------ dashboard & tables
@@ -384,7 +384,7 @@ def startup_action(request, pk):
         def go():
             slot = svc.current_slot_or_error(event)
             return svc.checkin_startup(slot, st.pk, u)
-        return perform(request, go, "Checked in for the current slot.", back)
+        return perform(request, go, "Checked in.", back)
     messages.error(request, "Unknown action.")
     return redirect(back)
 
@@ -526,13 +526,8 @@ def setup(request):
     if request.method == "POST" and request.POST.get("op") == "create_event":
         with transaction.atomic():
             event = Event.objects.create(name=request.POST.get("name") or "Networking Arena")
-            for d in (1, 2):
-                day = EventDay.objects.create(event=event, label=f"Day {d}", order=d)
-                for i, name in enumerate(("Morning", "Evening"), start=1):
-                    EventSlot.objects.create(day=day, name=name, order=i)
-            event.current_slot = EventSlot.objects.filter(day__event=event).first()
-            event.save()
-        messages.success(request, "Event created with 2 days and 4 slots. Adjust anything below.")
+            event.ensure_session()
+        messages.success(request, "Event created. Adjust anything below.")
         return redirect("admin_setup")
     if not event:
         return render(request, "admin/setup_new.html", {"section": "setup"})
@@ -628,11 +623,11 @@ def sessions(request):
         resp = HttpResponse(content_type="text/csv")
         resp["Content-Disposition"] = f'attachment; filename="sessions_{timezone.now():%Y%m%d_%H%M}.csv"'
         w = csv.writer(resp)
-        w.writerow(["Session", "Startup", "Registration ID", "Sector", "Investor", "Organization", "Table", "Day",
-                    "Slot", "Round", "Start", "End", "Duration (min)", "Organizer", "Ended by", "Status", "Admin override"])
+        w.writerow(["Session", "Startup", "Registration ID", "Sector", "Investor", "Organization", "Table",
+                    "Round", "Start", "End", "Duration (min)", "Organizer", "Ended by", "Status", "Admin override"])
         for s in qs.order_by("started_at"):
             w.writerow([s.pk, s.startup.name, s.startup.registration_id, s.startup.sector, s.investor.full_name,
-                        s.investor.organization, s.table.number, s.slot.day.label, s.slot.name, s.round_number,
+                        s.investor.organization, s.table.number, s.round_number,
                         timezone.localtime(s.started_at).isoformat(timespec="seconds"),
                         timezone.localtime(s.ended_at).isoformat(timespec="seconds") if s.ended_at else "",
                         round(s.duration.total_seconds() / 60, 1), s.started_by or "", s.ended_by or "",
@@ -654,14 +649,12 @@ def investor_checkins(request):
     show = request.GET.get("show", "active")
     qs = InvestorCheckIn.objects.filter(slot__day__event=event).select_related(
         "investor", "table", "slot__day", "checked_in_by").prefetch_related("investor__preferences__sector")
-    if show != "all_slots":
-        qs = qs.filter(slot=slot)
     if show == "active":
         qs = qs.filter(is_active=True)
     q = request.GET.get("q", "").strip()
     if q:
         qs = qs.filter(Q(investor__full_name__icontains=q) | Q(investor__organization__icontains=q))
-    qs = qs.order_by("slot__day__order", "slot__order", "table__number", "-checked_in_at")
+    qs = qs.order_by("table__number", "-checked_in_at") if show == "active" else qs.order_by("-checked_in_at")
     not_checked = []
     if slot and show == "active":
         seated = InvestorCheckIn.objects.filter(slot=slot, is_active=True).values_list("investor_id", flat=True)
@@ -680,6 +673,9 @@ def investor_checkin_action(request):
     slot = view_slot(request, event, allow_param=True)
     back = reverse("admin_investor_checkins") + _slot_qs(slot)
     op = request.POST.get("op")
+    if op == "clear_all":
+        return perform(request, lambda: svc.clear_investor_checkins(slot, request.user),
+                       lambda n: f"{n} investor check-in(s) cleared. Ready for the next session.", back)
     if op == "remove":
         return perform(request, lambda: svc.remove_investor_checkin(request.POST.get("checkin_id"), request.user),
                        "Check-in removed. The record is kept in the history.", back)
@@ -718,6 +714,9 @@ def investor_qr(request):
 def startup_checkins(request):
     event = active_event()
     slot = view_slot(request, event, allow_param=True)
+    if request.method == "POST" and request.POST.get("op") == "clear_waiting":
+        return perform(request, lambda: svc.clear_waiting_startups(slot, request.user),
+                       lambda n: f"{n} waiting startup(s) cleared.", reverse("admin_startup_checkins"))
     qs = StartupCheckIn.objects.filter(slot=slot).select_related(
         "startup__sector", "current_session__table", "current_session__investor", "checked_in_by")
     status = request.GET.get("status", "")
@@ -778,6 +777,11 @@ def startup_qr_codes(request):
             for s, err in failures[:10]:
                 messages.error(request, f"{s.name}: {err}")
             return redirect("admin_startup_qr")
+    if request.GET.get("download") == "xlsx":
+        data = startup_qr.qr_xlsx(startups.order_by("registration_id"), request)
+        resp = HttpResponse(data, content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        resp["Content-Disposition"] = f'attachment; filename="startups_with_qr_{timezone.now():%Y%m%d}.xlsx"'
+        return resp
     if request.GET.get("download") == "zip":
         data = startup_qr.qr_zip(startups.order_by("registration_id"), request)
         resp = HttpResponse(data, content_type="application/zip")

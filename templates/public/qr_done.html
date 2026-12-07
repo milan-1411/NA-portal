@@ -3,7 +3,7 @@
 <div class="card border-success shadow-sm text-center"><div class="card-body p-4">
   <div class="display-6 text-success mb-2">✓</div>
   <div class="fs-4 fw-semibold">Welcome, {{ investor.full_name }}</div>
-  <p class="mb-2">You are checked in at <strong>{{ table }}</strong> for {{ slot.label }}.</p>
+  <p class="mb-2">You are checked in at <strong>{{ table }}</strong>.</p>
   <div class="text-muted small mb-1">Your sector preferences</div>
   {% for p in prefs %}<span class="badge pref-badge fs-6">{{ forloop.counter }}. {{ p.name }}</span> {% endfor %}
   <p class="text-muted mt-3 mb-0">An organizer will bring startups to your table.</p>

@@ -1,0 +1,21 @@
+{# One startup row in Startup Finding. Needs e, table, is_mine, active; in_arena=True for startups at another table. #}
+<tr>
+  <td class="fw-bold fs-5">{% if in_arena %}T{{ e.session.table.number }}{% else %}{{ e.position }}{% endif %}</td>
+  <td><div class="fw-semibold">{{ e.startup.name }}</div>
+    <div class="small text-muted">{{ e.startup.registration_id }} · {{ e.startup.sector }}{% if e.pref_rank %} <span class="badge pref-badge">pref {{ e.pref_rank }}</span>{% endif %}</div></td>
+  <td>{{ e.startup.rounds_completed }}</td>
+  <td>{% if in_arena %}<div class="small">with {{ e.session.investor.full_name }}</div><div class="timer-big fs-5">{% with s=e.session %}{% include "partials/timer.html" %}{% endwith %}</div>
+      {% else %}{% include "partials/queue_badge.html" %}{% endif %}</td>
+  <td class="small">{{ e.previous_investor.full_name|default:"–" }}</td>
+  <td class="text-end text-nowrap">
+    {% if in_arena %}
+      <span class="small text-muted">Ask the desk to send them here when this table finishes</span>
+    {% elif is_mine and not active %}
+    <form method="post" action="{% url 'org_start_session' %}" class="d-inline" data-confirm="Start a session: {{ e.startup.name }} at Table {{ table.number }}?">{% csrf_token %}
+      <input type="hidden" name="table_id" value="{{ table.pk }}">
+      <input type="hidden" name="startup" value="{{ e.startup.registration_id }}">
+      <input type="hidden" name="next" value="{% url 'org_arena' %}">
+      <button class="btn btn-sm btn-success">Arrived · start</button></form>
+    {% endif %}
+  </td>
+</tr>

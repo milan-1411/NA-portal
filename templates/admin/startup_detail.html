@@ -6,7 +6,7 @@
   <div><h1 class="h3 mb-0">{{ startup.name }}</h1>
   <div class="text-muted">{{ startup.registration_id }} · {{ startup.sector }} · <strong>{{ startup.rounds_completed }}</strong> of 2 rounds · {{ startup.get_status_display }} · now: {{ display_status }}</div></div>
   {% if not entry and startup.status == 'active' and arena_slot %}
-  <form method="post" action="{% url 'admin_startup_action' startup.pk %}">{% csrf_token %}<input type="hidden" name="op" value="checkin"><button class="btn btn-success">Check in for {{ arena_slot.label }}</button></form>
+  <form method="post" action="{% url 'admin_startup_action' startup.pk %}">{% csrf_token %}<input type="hidden" name="op" value="checkin"><button class="btn btn-success">Check in</button></form>
   {% endif %}
 </div>
 {% else %}<h1 class="h3 mb-3">Add startup</h1>{% endif %}
@@ -58,10 +58,10 @@
     <div class="card card-body mb-3">
       <h2 class="h6">Mentorship history</h2>
       <div class="table-responsive"><table class="table table-sm align-middle mb-0">
-        <thead><tr><th>Round</th><th>Investor</th><th>Table</th><th>Slot</th><th>Time</th><th>Organizer</th><th>Status</th></tr></thead>
+        <thead><tr><th>Round</th><th>Investor</th><th>Table</th><th>Time</th><th>Organizer</th><th>Status</th></tr></thead>
         <tbody>
         {% for s in sessions %}
-          <tr><td>{{ s.round_number }}</td><td>{{ s.investor.full_name }}</td><td>{{ s.table.number }}</td><td class="small">{{ s.slot.label }}</td>
+          <tr><td>{{ s.round_number }}</td><td>{{ s.investor.full_name }}</td><td>{{ s.table.number }}</td>
           <td class="small">{{ s.started_at|time:"H:i" }}–{{ s.ended_at|time:"H:i"|default:"…" }} ({{ s.duration_display }})</td><td class="small">{{ s.started_by|default:"" }}</td>
           <td>
             {% if s.status == 'active' %}<span class="badge session-active">In progress</span>
@@ -76,8 +76,8 @@
         </tbody></table></div>
     </div>
     <div class="card card-body mb-3">
-      <h2 class="h6">Slot check-ins</h2>
-      {% for c in checkins %}<div class="small">{{ c.slot.label }}: checked in {{ c.checked_in_at|date:"d M H:i" }} · {{ c.get_status_display }}</div>{% empty %}<div class="small text-muted">Not checked in to any slot.</div>{% endfor %}
+      <h2 class="h6">Check-ins</h2>
+      {% for c in checkins %}<div class="small">Checked in {{ c.checked_in_at|date:"d M H:i" }} · {{ c.get_status_display }}</div>{% empty %}<div class="small text-muted">Not checked in.</div>{% endfor %}
     </div>
     <div class="card card-body">
       <h2 class="h6">Activity</h2>

@@ -1,14 +1,13 @@
 {% extends "base.html" %}{% block title %}Accounts{% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
-  <div><h1 class="h3 mb-0">Accounts &amp; organizer tables</h1><div class="text-muted">Everyone has their own login. Table assignments shown for {{ slot.label|default:"—" }}.</div></div>
+  <div><h1 class="h3 mb-0">Accounts &amp; organizer tables</h1><div class="text-muted">Everyone has their own login.</div></div>
   <div class="d-flex gap-2">
-    <form method="get"><select name="slot" class="form-select" onchange="this.form.submit()">{% for s in slots %}<option value="{{ s.pk }}" {% if slot and s.pk == slot.pk %}selected{% endif %}>{{ s.label }}</option>{% endfor %}</select></form>
     <a class="btn btn-primary text-nowrap" href="{% url 'admin_staff_new' %}">Add organizer / account</a>
   </div>
 </div>
 <div class="table-responsive"><table class="table align-middle arena-table">
-<thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Status</th><th>Last login</th><th>Tables this slot</th><th class="text-end">Manage</th></tr></thead>
+<thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Status</th><th>Last login</th><th>Tables</th><th class="text-end">Manage</th></tr></thead>
 <tbody>
 {% for u in users %}
 <tr class="{% if not u.is_active %}text-muted{% endif %}">
@@ -19,7 +18,7 @@
       {% if u.must_change_password %}<br><span class="badge text-bg-warning">temporary password</span>{% endif %}</td>
   <td class="small">{{ u.last_login|date:"d M H:i"|default:"never" }}</td>
   <td>{% if u.role == 'organizer' %}
-    <form method="post" action="{% url 'admin_staff_tables' u.pk %}?slot={{ slot.pk }}" class="d-flex gap-2">{% csrf_token %}
+    <form method="post" action="{% url 'admin_staff_tables' u.pk %}" class="d-flex gap-2">{% csrf_token %}
       <input name="tables" class="form-control form-control-sm" value="{% for t in u.slot_tables %}{{ t.number }}{% if not forloop.last %}, {% endif %}{% endfor %}" placeholder="e.g. 7, 8, 10" style="max-width:12rem">
       <button class="btn btn-sm btn-outline-primary">Save</button></form>
   {% else %}<span class="text-muted small">—</span>{% endif %}</td>

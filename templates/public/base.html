@@ -10,7 +10,6 @@
   <div class="text-center mb-4">
     <div class="text-muted small">{{ event.name }}</div>
     {% block heading %}<div class="display-5 fw-bold">{{ table }}</div>{% endblock %}
-    {% if slot %}<div class="text-muted">{{ slot.label }}</div>{% endif %}
   </div>
   {% block content %}{% endblock %}
 </div></body></html>

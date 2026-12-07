@@ -41,6 +41,22 @@ class Event(models.Model):
     def active(cls):
         return cls.objects.filter(is_active=True).select_related("current_slot__day").first()
 
+    def ensure_session(self):
+        """The arena runs as one continuous session: days and slots are not shown anywhere.
+
+        Internally that session is a single EventSlot, which check-ins, tables and history hang
+        off. This makes sure the event has one and that it is the current one.
+        """
+        if self.current_slot_id:
+            return self.current_slot
+        slot = EventSlot.objects.filter(day__event=self).order_by("day__order", "order").first()
+        if not slot:
+            day = EventDay.objects.create(event=self, label="Event", order=1)
+            slot = EventSlot.objects.create(day=day, name="Arena", order=1)
+        self.current_slot = slot
+        self.save(update_fields=["current_slot"])
+        return slot
+
 
 class EventDay(models.Model):
     event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="days")

@@ -1,11 +1,11 @@
 <div class="table-responsive"><table class="table table-sm align-middle arena-table">
-<thead><tr><th>#</th><th>Startup</th><th>Investor</th><th>Table</th><th>Slot</th><th>Round</th><th>Start</th><th>End</th><th>Duration</th><th>Status</th></tr></thead>
+<thead><tr><th>#</th><th>Startup</th><th>Investor</th><th>Table</th><th>Round</th><th>Start</th><th>End</th><th>Duration</th><th>Status</th></tr></thead>
 <tbody>
 {% for s in sessions %}
 <tr>
   <td class="text-muted">{{ s.pk }}</td>
   <td><a href="{% url 'admin_startup' s.startup.pk %}">{{ s.startup.name }}</a></td>
-  <td>{{ s.investor.full_name }}</td><td>{{ s.table.number }}</td><td class="small">{{ s.slot.label }}</td>
+  <td>{{ s.investor.full_name }}</td><td>{{ s.table.number }}</td>
   <td>{{ s.round_number }}</td><td class="small">{{ s.started_at|date:"d M H:i" }}</td><td class="small">{{ s.ended_at|date:"H:i"|default:"–" }}</td>
   <td>{% if s.status == 'active' %}{% include "partials/timer.html" %}{% else %}{{ s.duration_display }}{% endif %}</td>
   <td><span class="badge session-{{ s.status }}">{{ s.get_status_display }}</span>{% if s.ended_by_admin_override %} <span class="badge text-bg-danger">admin</span>{% endif %}</td>

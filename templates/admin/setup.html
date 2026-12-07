@@ -3,14 +3,6 @@
 <h1 class="h3 mb-3">Event setup</h1>
 <div class="row g-3">
   <div class="col-lg-5">
-    <div class="card card-body mb-3">
-      <h2 class="h6">Current slot</h2>
-      <p class="small text-muted">Switching moves every screen to the new slot. Round counts and history carry over; check-ins, tables, organizers and the waiting list are per slot.</p>
-      <form method="post" action="{% url 'admin_switch_slot' %}" class="input-group" data-confirm="Switch the whole arena to this slot?">{% csrf_token %}
-        <select name="slot_id" class="form-select">{% for s in slots %}<option value="{{ s.pk }}" {% if s.pk == event.current_slot_id %}selected{% endif %}>{{ s.label }}</option>{% endfor %}</select>
-        <input type="hidden" name="next" value="{% url 'admin_setup' %}">
-        <button class="btn btn-warning">Switch</button></form>
-    </div>
     <form method="post" class="card card-body mb-3">{% csrf_token %}<input type="hidden" name="op" value="event">
       <h2 class="h6">Event settings</h2>
       {% for f in form %}
@@ -25,15 +17,6 @@
     </form>
   </div>
   <div class="col-lg-7">
-    <div class="card card-body mb-3">
-      <div class="d-flex justify-content-between"><h2 class="h6">Days &amp; slots</h2>
-        <span><a href="{% url 'admin_simple_new' 'day' %}" class="btn btn-sm btn-outline-primary">Add day</a> <a href="{% url 'admin_simple_new' 'slot' %}" class="btn btn-sm btn-outline-primary">Add slot</a></span></div>
-      <table class="table table-sm mb-0"><tbody>
-      {% for d in days %}<tr class="table-light"><td colspan="3"><a href="{% url 'admin_simple_edit' 'day' d.pk %}">{{ d.label }}</a> {{ d.date|default:"" }}</td></tr>
-        {% for s in d.slots.all %}<tr><td class="ps-4"><a href="{% url 'admin_simple_edit' 'slot' s.pk %}">{{ s.name }}</a></td><td class="small text-muted">{{ s.starts_at|default:"" }}{% if s.ends_at %}–{{ s.ends_at }}{% endif %}</td><td class="small">{{ s.effective_session_minutes }} min meetings{% if s.pk == event.current_slot_id %} <span class="badge text-bg-warning">current</span>{% endif %}</td></tr>{% endfor %}
-      {% endfor %}
-      </tbody></table>
-    </div>
     <div class="card card-body mb-3">
       <div class="d-flex justify-content-between"><h2 class="h6">Sectors (standard categories)</h2><a href="{% url 'admin_simple_new' 'sector' %}" class="btn btn-sm btn-outline-primary">Add sector</a></div>
       <div>{% for s in sectors %}<a class="badge pref-badge text-decoration-none" href="{% url 'admin_simple_edit' 'sector' s.pk %}">{{ s.name }}</a> {% empty %}<span class="text-muted small">No sectors yet.</span>{% endfor %}</div>

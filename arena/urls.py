@@ -20,6 +20,7 @@ urlpatterns = [
     path("d/_search/", d.startup_search, name="desk_search"),
     path("d/_scan/", d.scan_lookup, name="desk_scan_lookup"),
     path("d/s/<str:token>/", d.scan_token, name="desk_scan_token"),
+    path("qr/<str:token>.png", d.startup_qr_image, name="startup_qr_image"),
     path("d/checkin/<int:startup_id>/", d.checkin_startup, name="desk_checkin_startup"),
     path("d/queue/", d.queue_page, name="desk_queue"),
     path("d/_queue/", d.queue_partial, name="desk_queue_partial"),

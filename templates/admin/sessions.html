@@ -3,7 +3,6 @@
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
   <h1 class="h3 mb-0">Mentorship sessions <span class="text-muted fs-6">{{ page.paginator.count }}</span></h1>
   <form class="d-flex gap-2">
-    <select name="slot" class="form-select"><option value="">All slots</option>{% for s in slots %}<option value="{{ s.pk }}" {% if params.slot == s.pk|stringformat:'s' %}selected{% endif %}>{{ s.label }}</option>{% endfor %}</select>
     <select name="status" class="form-select"><option value="">All statuses</option>{% for v, l in statuses %}<option value="{{ v }}" {% if params.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
     <button class="btn btn-outline-dark">Filter</button>
     <button name="format" value="csv" class="btn btn-outline-primary text-nowrap">Export CSV</button>

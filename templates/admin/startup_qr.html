@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block title %}Startup QR codes{% endblock %}
 {% block content %}
 <h1 class="h3">Startup QR codes</h1>
-<p class="text-muted">Every startup has its own QR code with a long random token (no personal details inside). The registration desk scans it to check the startup in. If a code is shared by mistake, issue a new one from the startup's page.</p>
+<p class="text-muted">Every startup gets its own QR code automatically when it is uploaded or added. The investors keep one common QR code (Setup → Investor check-in QR code). Each startup code holds a long random token (no personal details inside). The registration desk scans it to check the startup in. If a code is shared by mistake, issue a new one from the startup's page.</p>
 <div class="row g-2 mb-3 stat-row">
   <div class="col-6 col-md"><div class="stat"><div class="v">{{ stats.total }}</div><div class="l">Startups</div></div></div>
   <div class="col-6 col-md"><div class="stat"><div class="v">{{ stats.with_email }}</div><div class="l">With email</div></div></div>
@@ -13,8 +13,10 @@
   <div class="col-lg-6">
     <div class="card card-body mb-3">
       <h2 class="h6">Download</h2>
-      <p class="small text-muted mb-2">A zip with one PNG per startup (named by registration ID) and an index.csv with names and emails, for printing or your own mail merge.</p>
-      <a class="btn btn-primary" href="?download=zip">Download all QR codes (.zip)</a>
+      <p class="small text-muted mb-2"><strong>Startup list with QR codes (.xlsx):</strong> one row per startup with name, email, co-founders and a link to its own QR picture. Open it in Google Sheets and the QR column shows each code, ready for a mail merge.</p>
+      <a class="btn btn-primary mb-3" href="?download=xlsx">Download startup list with QR codes (.xlsx)</a>
+      <p class="small text-muted mb-2"><strong>All QR pictures (.zip):</strong> one PNG per startup, named by registration ID, plus index.csv. For printing or attaching.</p>
+      <a class="btn btn-outline-primary" href="?download=zip">Download all QR codes (.zip)</a>
       <p class="small text-muted mt-2 mb-0">Single codes: open a startup in the Startup Directory.</p>
     </div>
   </div>

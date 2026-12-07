@@ -1,5 +1,6 @@
 """Registration Portal (QR scanner + startup check-in) and the public investor check-in pages."""
 from django.db.models import Q
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
@@ -83,7 +84,7 @@ def checkin_startup(request, startup_id):
     startup = get_object_or_404(Startup.objects.select_related("sector"), pk=startup_id, event=event)
     try:
         if not slot:
-            raise svc.ArenaError("No current slot. Ask an admin to set it.")
+            raise svc.ArenaError("No active event. Ask an admin to create it in Setup.")
         svc.checkin_startup(slot, startup.id, request.user)
         ctx = _result_ctx(slot, startup)
         ctx.update(message=f"Checked in. {startup.name} is on the waiting list at position {ctx['position']}.",
@@ -199,3 +200,16 @@ def qr_checkin(request, token):
 
 def qr_checkin_submit(request, token):
     return redirect("investor_checkin")
+
+
+def startup_qr_image(request, token):
+    """Public QR picture for a startup, so a mail merge can show it. Knowing the link is the same as
+    having the QR code itself; the desk still has to scan it to check anyone in."""
+    from directory.models import Startup
+    from . import startup_qr
+    startup = Startup.objects.filter(qr_token=token).first()
+    if not startup or len(token) < 20:
+        raise Http404()
+    resp = HttpResponse(startup_qr.qr_png(startup, request), content_type="image/png")
+    resp["Cache-Control"] = "public, max-age=86400"
+    return resp

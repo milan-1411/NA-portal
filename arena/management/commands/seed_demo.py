@@ -49,12 +49,7 @@ class Command(BaseCommand):
         event = Event.active()
         if not event:
             event = Event.objects.create(name="Networking Arena (demo)")
-            for d in (1, 2):
-                day = EventDay.objects.create(event=event, label=f"Day {d}", order=d)
-                for i, n in enumerate(("Morning", "Evening"), start=1):
-                    EventSlot.objects.create(day=day, name=n, order=i)
-            event.current_slot = EventSlot.objects.filter(day__event=event).first()
-            event.save()
+        event.ensure_session()
         for n in range(1, o["tables"] + 1):
             Table.objects.get_or_create(event=event, number=n)
         sectors = list(Sector.objects.all())

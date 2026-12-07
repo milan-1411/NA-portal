@@ -3,16 +3,15 @@
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-2">
   <div><h1 class="h3 mb-0">Startup Check-In</h1>
-    <div class="text-muted">{{ slot.label|default:"No slot" }} · {{ rows|length }} shown ·
+    <div class="text-muted">{{ rows|length }} shown ·
       {% for v, l in statuses %}{{ l }} {{ counts|get_item:v|default:0 }}{% if not forloop.last %} · {% endif %}{% endfor %}</div></div>
 </div>
 <form class="row g-2 mb-3">
-  <div class="col-md-2"><select name="slot" class="form-select">{% for s in slots %}<option value="{{ s.pk }}" {% if slot and s.pk == slot.pk %}selected{% endif %}>{{ s.label }}</option>{% endfor %}</select></div>
   <div class="col-md-3"><input name="q" value="{{ params.q }}" class="form-control" placeholder="Startup name or registration ID"></div>
   <div class="col-6 col-md-2"><select name="status" class="form-select"><option value="">Any status</option>{% for v, l in statuses %}<option value="{{ v }}" {% if params.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
   <div class="col-6 col-md-2"><select name="sector" class="form-select"><option value="">All sectors</option>{% for s in sectors %}<option value="{{ s.pk }}" {% if params.sector == s.pk|stringformat:'s' %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></div>
   <div class="col-6 col-md-2"><select name="rounds" class="form-select"><option value="">Any rounds</option>{% for r in "012" %}<option value="{{ r }}" {% if params.rounds == r %}selected{% endif %}>{{ r }} completed</option>{% endfor %}</select></div>
-  <div class="col-6 col-md-1"><button class="btn btn-outline-dark w-100">Filter</button></div>
+  <div class="col-6 col-md-3"><button class="btn btn-outline-dark w-100">Filter</button></div>
 </form>
 <div class="live-region" hx-get="{{ request.get_full_path }}" hx-select="#checkin-table" hx-target="#checkin-table" hx-swap="outerHTML" hx-trigger="arena-waitlist from:body, arena-tables from:body, every 30s"></div>
 <div class="table-responsive" id="checkin-table"><table class="table table-hover align-middle arena-table">
@@ -30,6 +29,12 @@
   <td class="small">{{ e.current_session.investor.full_name|default:"–" }}</td>
   <td class="small text-muted">{{ e.previous_investor.full_name|default:"–" }}</td>
 </tr>
-{% empty %}<tr><td colspan="10" class="text-center text-muted py-4">No startups checked in for this slot yet.</td></tr>{% endfor %}
+{% empty %}<tr><td colspan="10" class="text-center text-muted py-4">No startups checked in yet.</td></tr>{% endfor %}
 </tbody></table></div>
+<form method="post" class="card card-body mt-3 border-danger" style="max-width:40rem" data-confirm="Clear every WAITING startup? They will need to scan in again. Round counts are kept.">{% csrf_token %}
+  <input type="hidden" name="op" value="clear_waiting">
+  <h2 class="h6 text-danger">End of session (optional)</h2>
+  <p class="small mb-2">Removes the check-in of every startup that is still waiting, for example at the end of the day, so the next session's waiting list starts fresh. Their round counts and meeting history are kept, and startups at a table are not touched. They scan their QR again when they come back.</p>
+  <button class="btn btn-outline-danger">Clear waiting startups</button>
+</form>
 {% endblock %}

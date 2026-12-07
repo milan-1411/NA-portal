@@ -1,7 +1,7 @@
 <div class="row g-3">
 {% for st in states %}
   <div class="col-12 col-sm-6 col-lg-4 col-xxl-3">
-    <a class="text-reset text-decoration-none" href="{% url 'admin_table' st.table.pk %}?slot={{ slot.pk }}">
+    <a class="text-reset text-decoration-none" href="{% url 'admin_table' st.table.pk %}">
       {% include "partials/table_card.html" with admin=True %}
     </a>
   </div>

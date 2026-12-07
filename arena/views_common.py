@@ -21,14 +21,9 @@ def active_event():
 
 
 def view_slot(request, event, allow_param=False):
-    """The slot a page shows: the event's current slot, or ?slot= for admins."""
-    if allow_param and request.GET.get("slot"):
-        slot = EventSlot.objects.filter(pk=request.GET["slot"], day__event=event).select_related("day__event").first()
-        if slot:
-            return slot
-    if event.current_slot_id:
-        return EventSlot.objects.select_related("day__event").get(pk=event.current_slot_id)
-    return None
+    """The arena's one running session. Days and slots are no longer chosen anywhere."""
+    event.ensure_session()
+    return EventSlot.objects.select_related("day__event").get(pk=event.current_slot_id)
 
 
 def next_url(request, default):

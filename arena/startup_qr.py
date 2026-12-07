@@ -28,6 +28,37 @@ def qr_link(startup, request=None):
     return site_base(request) + reverse("desk_scan_token", args=[startup.qr_token])
 
 
+def qr_image_url(startup, request=None):
+    """Public link to the startup's QR picture, for mail merge (e.g. =IMAGE(url) in Google Sheets)."""
+    return site_base(request) + reverse("startup_qr_image", args=[startup.qr_token])
+
+
+def qr_xlsx(startups, request=None):
+    """The startup list with each startup's own QR code, as an Excel sheet for mail merge."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Startups"
+    ws.append(["Registration ID", "Startup Name", "Sector", "Contact Name", "Email", "Phone", "Team size",
+               "Co-founders", "QR image link", "QR code (shows in Google Sheets / Excel 365)", "QR emailed"])
+    for c in ws[1]:
+        c.font = Font(bold=True)
+    for s in startups:
+        url = qr_image_url(s, request)
+        ws.append([s.registration_id, s.name, s.sector.name, s.contact_name, s.email, s.phone, s.team_size,
+                   ", ".join(p.get("name", "") for p in s.cofounders or [] if p.get("name")), url,
+                   f'=IMAGE("{url}")',
+                   timezone.localtime(s.qr_emailed_at).strftime("%d %b %H:%M") if s.qr_emailed_at else ""])
+        ws.row_dimensions[ws.max_row].height = 80
+    for col, w in zip("ABCDEFGHIJK", (14, 30, 22, 24, 30, 16, 10, 40, 60, 22, 14)):
+        ws.column_dimensions[col].width = w
+    ws.freeze_panes = "C2"
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
 def qr_png(startup, request=None, scale=8):
     buf = io.BytesIO()
     segno.make(qr_link(startup, request), error="m").save(buf, kind="png", scale=scale, border=4)
@@ -48,12 +79,12 @@ def qr_zip(startups, request=None):
     buf = io.BytesIO()
     index = io.StringIO()
     w = csv.writer(index)
-    w.writerow(["Registration ID", "Startup Name", "Sector", "Contact Name", "Email", "QR file"])
+    w.writerow(["Registration ID", "Startup Name", "Sector", "Contact Name", "Email", "QR file", "QR image link"])
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for s in startups:
             name = qr_filename(s)
             z.writestr(name, qr_png(s, request))
-            w.writerow([s.registration_id, s.name, s.sector.name, s.contact_name, s.email, name])
+            w.writerow([s.registration_id, s.name, s.sector.name, s.contact_name, s.email, name, qr_image_url(s, request)])
         z.writestr("index.csv", index.getvalue())
     return buf.getvalue()
 
