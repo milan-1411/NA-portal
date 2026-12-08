@@ -4,7 +4,7 @@
 {% if startup %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <div><h1 class="h3 mb-0">{{ startup.name }}</h1>
-  <div class="text-muted">{{ startup.registration_id }} · {{ startup.sector }} · <strong>{{ startup.rounds_completed }}</strong> of 2 rounds · {{ startup.get_status_display }} · now: {{ display_status }}</div></div>
+  <div class="text-muted">{{ startup.registration_id }} · {{ startup.sector }} · <strong>{{ startup.rounds_completed }}</strong> of 2 rounds{% if startup.rounds_completed > 2 %} (+ extra){% endif %} · {{ startup.get_status_display }} · now: {{ display_status }}</div></div>
   {% if not entry and startup.status == 'active' and arena_slot %}
   <form method="post" action="{% url 'admin_startup_action' startup.pk %}">{% csrf_token %}<input type="hidden" name="op" value="checkin"><button class="btn btn-success">Check in</button></form>
   {% endif %}
@@ -39,7 +39,7 @@
       <h2 class="h6">Admin corrections</h2>
       <form method="post" action="{% url 'admin_startup_action' startup.pk %}" class="row g-2 mb-3" data-confirm="Change the round count? Lowering it voids later completed sessions.">{% csrf_token %}
         <input type="hidden" name="op" value="rounds">
-        <div class="col-4"><select name="rounds" class="form-select">{% for r in "012" %}<option value="{{ r }}" {% if startup.rounds_completed|stringformat:'s' == r %}selected{% endif %}>{{ r }} rounds</option>{% endfor %}</select></div>
+        <div class="col-4"><select name="rounds" class="form-select">{% for r in "0123" %}<option value="{{ r }}" {% if startup.rounds_completed|stringformat:'s' == r %}selected{% endif %}>{{ r }} rounds</option>{% endfor %}</select></div>
         <div class="col-5"><input name="reason" class="form-control" placeholder="Reason" required></div>
         <div class="col-3"><button class="btn btn-outline-danger w-100">Set rounds</button></div>
       </form>

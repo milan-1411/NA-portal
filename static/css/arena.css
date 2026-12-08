@@ -22,6 +22,7 @@ body { background:#f4f6fa; color:#1f2937; }
 .status-occupied { border-color:#fde68a; } .status-occupied .status-badge { background:var(--busy); }
 .status-attention { border-color:#fecaca; } .status-attention .status-badge { background:var(--warn); }
 .pref-badge { background:#eef2ff; color:#3730a3; font-weight:500; border:1px solid #c7d2fe; }
+.pref-badge.pref-implicit { background:#f8fafc; color:#475569; border-style:dashed; border-color:#94a3b8; }
 .arena-timer { font-variant-numeric:tabular-nums; font-weight:700; }
 .timer-big { font-size:2rem; line-height:1; }
 .timer-warn { color:var(--busy); }

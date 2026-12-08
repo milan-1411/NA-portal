@@ -181,7 +181,7 @@ def investor_checkin(request):
         ctx.update(error=str(e), picked=investor)
         return render(request, "public/investor_checkin.html", ctx)
     return render(request, "public/qr_done.html", {"table": ci.table, "slot": slot, "investor": investor,
-                                                     "event": event, "prefs": investor.ordered_preferences()})
+                                                     "event": event, "prefs": investor.ranked_preferences()})
 
 
 # ---------------------------------------------------------------- old per-table QR links (still work)

@@ -1,0 +1,2 @@
+{# Investor preference badges in order: 1, 2, 3, then the implicit "Other". Needs prefs = [(rank, sector, implicit)]; big=True for larger badges. #}
+{% for rank, sector, implicit in prefs %}<span class="badge pref-badge{% if implicit %} pref-implicit{% endif %}{% if big %} fs-6{% endif %}"{% if implicit %} title="Every investor gets Other as their next preference automatically"{% endif %}>{{ rank }}. {{ sector.name }}{% if implicit %} (auto){% endif %}</span> {% empty %}{{ empty_html|default:""|safe }}{% endfor %}

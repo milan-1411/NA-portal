@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block title %}Investors{% endblock %}
+{% extends "base.html" %}{% block title %}Investors{% endblock %}{% load arena_tags %}
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
   <h1 class="h3 mb-0">Investor Directory <span class="text-muted fs-6">{{ page.paginator.count }}</span></h1>
@@ -18,7 +18,7 @@
 <tr class="{% if not inv.is_active %}text-muted{% endif %}">
   <td class="fw-semibold">{{ inv.full_name }}{% if not inv.is_active %} <span class="badge text-bg-secondary">inactive</span>{% endif %}<div class="small text-muted fw-normal">{{ inv.email }}</div></td>
   <td>{{ inv.designation }}</td><td>{{ inv.organization }}</td>
-  <td>{% for p in inv.ordered_preferences %}<span class="badge pref-badge">{{ forloop.counter }}. {{ p.name }}</span> {% empty %}<span class="badge text-bg-warning">none yet</span>{% endfor %}</td>
+  <td>{% ranked_prefs inv as prefs %}{% if prefs %}{% include "partials/pref_badges.html" %}{% else %}<span class="badge text-bg-warning">none yet</span>{% endif %}</td>
   <td>{% if inv.seated_at %}<span class="badge text-bg-success">{{ inv.seated_at }}</span>{% else %}<span class="text-muted small">not checked in</span>{% endif %}</td>
   <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{% url 'admin_investor_edit' inv.pk %}">Edit</a></td>
 </tr>

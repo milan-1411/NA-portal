@@ -100,12 +100,12 @@ User, which is enough for three fixed roles. Both can be split out later without
 ## Waiting-list order
 
 ```
-ORDER BY startup.rounds_completed, queue_key, id
+ORDER BY queue_key, id
 ```
 
-`queue_key` is the check-in time. When Round 1 ends it is set to the end time, so the startup goes
-behind every zero-round startup and behind earlier one-round startups. Admin reordering swaps
-`queue_key` values within the same group, so nobody has to renumber hundreds of rows. Positions shown
+`queue_key` is the check-in time. When a startup comes back to the waiting area after a round it is
+set to that time, so it goes behind everyone already waiting and ahead of later check-ins. The round
+count plays no part in the order. Admin reordering swaps `queue_key` values, so nobody has to renumber hundreds of rows. Positions shown
 on screen are computed from this order.
 
 ## Startup Finding

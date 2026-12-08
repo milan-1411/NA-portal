@@ -68,11 +68,12 @@ class StartupCheckIn(models.Model):
         WAITING = "waiting", "WAITING"
         ROUND_1 = "round_1", "ROUND_1"  # in its first session right now
         ROUND_2 = "round_2", "ROUND_2"  # in its second session right now
-        COMPLETED = "completed", "COMPLETED"  # both rounds done; left the arena
+        ROUND_3 = "round_3", "ROUND_3"  # rare extra session, after an organizer sent it back
+        COMPLETED = "completed", "COMPLETED"  # rounds done; the organizer chose Exit
         EXITED = "exited", "EXITED"  # left early or removed by an admin
 
     WAITLIST_STATUSES = (Status.WAITING,)
-    IN_SESSION_STATUSES = (Status.ROUND_1, Status.ROUND_2)
+    IN_SESSION_STATUSES = (Status.ROUND_1, Status.ROUND_2, Status.ROUND_3)
 
     slot = models.ForeignKey("events.EventSlot", on_delete=models.CASCADE, related_name="startup_checkins")
     startup = models.ForeignKey("directory.Startup", on_delete=models.CASCADE, related_name="checkins")
@@ -85,8 +86,10 @@ class StartupCheckIn(models.Model):
     current_session = models.ForeignKey(
         "arena.MentorshipSession", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
-    # FIFO key inside a priority group. Set to check-in time; reset to "now" after Round 1 so the
-    # startup goes to the back of the one-round group. Admin reordering swaps keys.
+    # The waiting list is strictly first-come-first-served on this key, whatever the round count.
+    # Set to the check-in time, and reset to "now" whenever the startup comes back to the waiting
+    # area after a round, so it goes behind everyone already waiting and ahead of anyone who
+    # checks in later. Admin reordering swaps keys.
     queue_key = models.DateTimeField(default=timezone.now)
 
     class Meta:
@@ -139,7 +142,7 @@ class MentorshipSession(models.Model):
             models.UniqueConstraint(
                 fields=["startup", "round_number"], condition=Q(status="completed"), name="one_completed_session_per_round"
             ),
-            models.CheckConstraint(condition=Q(round_number__in=[1, 2]), name="round_is_1_or_2"),
+            models.CheckConstraint(condition=Q(round_number__in=[1, 2, 3]), name="round_is_1_to_3"),
         ]
         indexes = [
             models.Index(fields=["slot", "status"]),

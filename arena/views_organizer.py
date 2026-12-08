@@ -64,9 +64,9 @@ def start_session(request):
 @organizer_required
 @require_POST
 def end_session(request, session_id):
-    return perform(request, lambda: svc.end_session(session_id, request.user),
-                   lambda s: f"Session ended. {s.startup.name} completed Round {s.round_number}."
-                   + (" It has finished both rounds." if s.round_number == 2 else " It is back on the waiting list."),
+    after = request.POST.get("after") or svc.AFTER_EXIT
+    return perform(request, lambda: svc.end_session(session_id, request.user, after=after),
+                   lambda s: f"Session ended. {s.startup.name} completed Round {s.round_number}." + svc.after_round_message(s),
                    "org_arena")
 
 

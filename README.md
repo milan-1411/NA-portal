@@ -85,12 +85,14 @@ See [CHANGES.md](CHANGES.md) for the latest change request.
 4. **Startups arrive:** the desk presses *Scan QR*, reads the startup's QR code and confirms. The
    startup joins the waiting list as WAITING.
 5. **Organizer picks a startup:** Startup Finding shows eligible startups for the table's investor,
-   grouped by preference 1, 2, 3, with zero-round startups first. The organizer walks to the waiting
+   sorted by preference 1, 2, 3, then "Other" (every investor's automatic preference 4), and by queue
+   position inside each preference. The organizer walks to the waiting
    area and asks for the startup.
 6. **Startup sits down:** organizer presses *Arrived · start* (or types it in Arena Status). The timer
    starts from the server's timestamp.
-7. **Meeting ends:** organizer presses *End session*. Round 1 → back of the one-round group in the
-   waitlist. Round 2 → Completed and exits.
+7. **Meeting ends:** organizer presses *End session*. Round 1 → back of the waiting queue (behind
+   everyone already waiting). Round 2 → the organizer picks *End · Exit* (Completed, off every list)
+   or *End · Back to waiting* (back of the queue for a rare Round 3). Round 3 → always exits.
 8. **Something goes wrong:** the admin opens the table and uses *End session & count round*,
    *Remove startup (not counted)*, *Replace investor*, or corrects rounds and session statuses on the
    startup page. Every change is logged.
@@ -126,11 +128,12 @@ default, the simplest option was used. All of these can be changed.
 
 **Queue and slots**
 - First-come-first-served order uses **check-in time in the current slot**. After Round 1, a startup's
-  place is the time its session ended, so it goes to the back of the one-round group.
+  place is the time its session ended, so it goes behind everyone already waiting and ahead of anyone
+  who checks in later. The round count never changes the order.
 - Each slot has its own check-ins and waiting list. **Startups still waiting at the end of a slot do
   not carry over;** they check in again in the next slot. Round counts and history carry over.
 - A startup may check in to any slot (there is no per-slot schedule for startups or investors).
-- Admin reordering only moves a startup **within its own priority group**.
+- Admin reordering moves a startup anywhere in the one queue.
 
 **Statuses**
 - Startup statuses (event-wide): Active, Completed (both rounds), Exited (left early), Removed.

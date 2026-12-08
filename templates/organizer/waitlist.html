@@ -3,7 +3,7 @@
 <div class="d-flex justify-content-between align-items-end mb-3">
   <div><h1 class="h3 mb-0">Waitlist</h1></div>
 </div>
-<div class="mb-2 small">{% if request.GET.all %}<a href="?">Show only startups waiting</a>{% else %}<a href="?all=1">Also show startups in a session (ROUND_1 / ROUND_2)</a>{% endif %}</div>
+<div class="mb-2 small">{% if request.GET.all %}<a href="?">Show only startups waiting</a>{% else %}<a href="?all=1">Also show startups in a session (ROUND_1 / ROUND_2 / ROUND_3)</a>{% endif %}</div>
 {% url 'org_waitlist_partial' as u %}
 {% with flag=request.GET.all|default:"" %}{% with url=u|add:"?all="|add:flag %}
 {% include "partials/live.html" with url=url topics="arena-waitlist, arena-tables" %}

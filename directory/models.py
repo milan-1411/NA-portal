@@ -5,6 +5,16 @@ from django.db import models
 from django.db.models import Q
 from django.db.models.functions import Lower
 
+# Every investor implicitly accepts the "Other" sector as their next preference after the
+# ones they chose (rank 4 for someone with three), so startups in "Other" are always a fallback.
+OTHER_SECTOR_CODE = "other"
+AGNOSTIC_SECTOR_CODE = "sector_agnostic"
+
+# A startup normally has two rounds. After Round 2 an organizer may send it back to the waiting
+# area for a rare third round; after Round 3 it always leaves.
+NORMAL_ROUNDS = 2
+MAX_ROUNDS = 3
+
 
 class Investor(models.Model):
     event = models.ForeignKey("events.Event", on_delete=models.CASCADE, related_name="investors")
@@ -48,7 +58,27 @@ class Investor(models.Model):
         return ", ".join(out)
 
     def ordered_preferences(self):
+        """The sectors the investor chose, in their order (1, 2, 3). Excludes the implicit "Other"."""
         return [p.sector for p in sorted(self.preferences.all(), key=lambda p: p.rank)]
+
+    def ranked_preferences(self, other_sector=None):
+        """[(rank, sector, implicit)] in preference order, including the implicit "Other".
+
+        "Other" is added after the chosen sectors (rank 4 for three choices) unless the investor
+        already chose it, is Sector Agnostic, or has no preferences (both of which match every
+        sector anyway). Pass other_sector to avoid a query when listing many investors.
+        """
+        chosen = sorted(self.preferences.all(), key=lambda p: p.rank)
+        out = [(p.rank, p.sector, False) for p in chosen]
+        if not chosen or any(p.sector.code in (OTHER_SECTOR_CODE, AGNOSTIC_SECTOR_CODE) for p in chosen):
+            return out
+        if other_sector is None:  # False means "looked up already: there is no Other sector"
+            from events.models import Sector
+
+            other_sector = Sector.objects.filter(code=OTHER_SECTOR_CODE).first()
+        if other_sector:
+            out.append((chosen[-1].rank + 1, other_sector, True))
+        return out
 
 
 class InvestorSectorPreference(models.Model):
@@ -75,7 +105,7 @@ class Startup(models.Model):
 
     class Status(models.TextChoices):
         ACTIVE = "active", "Active"
-        COMPLETED = "completed", "Completed"  # both rounds done
+        COMPLETED = "completed", "Completed"  # rounds done and exited by the organizer
         EXITED = "exited", "Exited"  # left the arena early
         REMOVED = "removed", "Removed"  # removed by admin (restorable)
 
@@ -93,7 +123,7 @@ class Startup(models.Model):
     qr_token = models.CharField(max_length=64, unique=True, default=new_qr_token, editable=False,
                                 help_text="Secret token inside the startup's personal QR code.")
     qr_emailed_at = models.DateTimeField(null=True, blank=True, help_text="When the QR code was last emailed.")
-    rounds_completed = models.PositiveSmallIntegerField(default=0)
+    rounds_completed = models.PositiveSmallIntegerField(default=0)  # 0-2, or 3 for a rare extra round
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
     exited_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -104,7 +134,7 @@ class Startup(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["event", "registration_id"], name="unique_startup_regid"),
             models.CheckConstraint(
-                condition=Q(rounds_completed__gte=0) & Q(rounds_completed__lte=2), name="rounds_0_to_2"
+                condition=Q(rounds_completed__gte=0) & Q(rounds_completed__lte=MAX_ROUNDS), name="rounds_0_to_3"
             ),
         ]
         indexes = [

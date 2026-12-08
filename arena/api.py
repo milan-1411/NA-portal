@@ -19,7 +19,7 @@ def slot_state(request):
         tables.append({
             "table": st.table.number, "status": st.status, "reasons": st.reasons,
             "investor": st.investor.full_name if st.investor else None,
-            "preferences": [p.name for p in st.preferences],
+            "preferences": [sec.name for _, sec, _ in st.preferences],
             "startup": s.startup.name if s else None, "round": s.round_number if s else None,
             "started_at": s.started_at if s else None, "planned_end": s.planned_end if s else None,
         })

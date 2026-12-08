@@ -8,7 +8,7 @@
     {% if st.investor %}
       <div class="fw-semibold">{{ st.investor.full_name }}</div>
       <div class="small text-muted">{{ st.investor.designation }}{% if st.investor.organization %}, {{ st.investor.organization }}{% endif %}</div>
-      <div class="mt-1">{% for p in st.preferences %}<span class="badge pref-badge">{{ forloop.counter }}. {{ p.name }}</span> {% endfor %}</div>
+      <div class="mt-1">{% include "partials/pref_badges.html" with prefs=st.preferences %}</div>
     {% else %}
       <div class="text-muted">No investor checked in</div>
     {% endif %}

@@ -19,7 +19,7 @@
         {% if st.investor %}
           <div class="fw-semibold fs-5">{{ st.investor.full_name }}</div>
           <div class="text-muted">{{ st.investor.designation }}{% if st.investor.organization %}, {{ st.investor.organization }}{% endif %}</div>
-          <div class="mt-1">{% for p in st.preferences %}<span class="badge pref-badge">{{ forloop.counter }}. {{ p.name }}</span> {% endfor %}</div>
+          <div class="mt-1">{% include "partials/pref_badges.html" with prefs=st.preferences %}</div>
         {% else %}
           <div class="text-muted">No investor checked in yet. The investor scans the table's QR code.</div>
         {% endif %}
@@ -34,9 +34,21 @@
             <div class="timer-big">{% include "partials/timer.html" %}</div>
           </div>
           <div class="d-grid gap-2 mt-3">
-            <form method="post" action="{% url 'org_end_session' s.pk %}" data-confirm="End the session with {{ s.startup.name }}? This counts Round {{ s.round_number }}{% if s.round_number == 1 %} and sends it back to the waiting list{% else %} and marks it Completed{% endif %}.">{% csrf_token %}
+            {% if s.round_number == 2 %}
+            <div class="small text-muted">End Round 2, then:</div>
+            <div class="d-flex gap-2">
+              <form method="post" action="{% url 'org_end_session' s.pk %}" class="flex-fill" data-confirm="End Round 2 for {{ s.startup.name }} and EXIT? It leaves the waiting area and every list.">{% csrf_token %}
+                <input type="hidden" name="after" value="exit">
+                <button class="btn btn-danger btn-lg w-100">End · Exit</button></form>
+              <form method="post" action="{% url 'org_end_session' s.pk %}" class="flex-fill" data-confirm="End Round 2 for {{ s.startup.name }} and send it BACK TO THE WAITING AREA for a Round 3? It joins the end of the queue.">{% csrf_token %}
+                <input type="hidden" name="after" value="waiting">
+                <button class="btn btn-outline-danger btn-lg w-100">End · Back to waiting</button></form>
+            </div>
+            {% else %}
+            <form method="post" action="{% url 'org_end_session' s.pk %}" data-confirm="End the session with {{ s.startup.name }}? This counts Round {{ s.round_number }}{% if s.round_number == 1 %} and sends it back to the waiting area, behind everyone already waiting{% else %} and it exits{% endif %}.">{% csrf_token %}
               <button class="btn btn-danger btn-lg w-100">End session · count Round {{ s.round_number }}</button>
             </form>
+            {% endif %}
             <div class="d-flex gap-2">
               <form method="post" action="{% url 'org_extend_session' s.pk %}" class="flex-fill">{% csrf_token %}
                 <button class="btn btn-outline-primary w-100">+{{ extension }} min</button></form>

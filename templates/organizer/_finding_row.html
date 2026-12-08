@@ -1,8 +1,9 @@
 {# One startup row in Startup Finding. Needs e, table, is_mine, active; in_arena=True for startups at another table. #}
 <tr>
   <td class="fw-bold fs-5">{% if in_arena %}T{{ e.session.table.number }}{% else %}{{ e.position }}{% endif %}</td>
+  <td>{% if e.pref_rank %}<span class="badge pref-badge fs-6">Pref {{ e.pref_rank }}</span>{% else %}<span class="text-muted">–</span>{% endif %}</td>
   <td><div class="fw-semibold">{{ e.startup.name }}</div>
-    <div class="small text-muted">{{ e.startup.registration_id }} · {{ e.startup.sector }}{% if e.pref_rank %} <span class="badge pref-badge">pref {{ e.pref_rank }}</span>{% endif %}</div></td>
+    <div class="small text-muted">{{ e.startup.registration_id }} · {{ e.startup.sector }}</div></td>
   <td>{{ e.startup.rounds_completed }}</td>
   <td>{% if in_arena %}<div class="small">with {{ e.session.investor.full_name }}</div><div class="timer-big fs-5">{% with s=e.session %}{% include "partials/timer.html" %}{% endwith %}</div>
       {% else %}{% include "partials/queue_badge.html" %}{% endif %}</td>

@@ -4,7 +4,7 @@
   <div><h1 class="h3 mb-0">Waiting list</h1>
   <div class="text-muted">Read-only view for the waiting-area team. Organizers come here to ask for a startup and confirm it at their table.</div></div>
 </div>
-<div class="mb-2 small">{% if request.GET.all %}<a href="?">Show only startups waiting</a>{% else %}<a href="?all=1">Also show startups in a session (ROUND_1 / ROUND_2)</a>{% endif %}</div>
+<div class="mb-2 small">{% if request.GET.all %}<a href="?">Show only startups waiting</a>{% else %}<a href="?all=1">Also show startups in a session (ROUND_1 / ROUND_2 / ROUND_3)</a>{% endif %}</div>
 {% url 'desk_queue_partial' as u %}
 {% with flag=request.GET.all|default:"" %}{% with url=u|add:"?all="|add:flag %}
 {% include "partials/live.html" with url=url topics="arena-waitlist, arena-tables" %}

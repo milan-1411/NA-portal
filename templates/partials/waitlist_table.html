@@ -1,25 +1,22 @@
 {% load arena_tags %}
 <div class="d-flex justify-content-between align-items-center mb-2 small text-muted">
-  <span>{{ entries|waiting_count }} waiting · zero-round startups first, then one-round, first-come-first-served in each group</span>
+  <span>{{ entries|waiting_count }} waiting · first come, first served by check-in time · a startup back from a round joins at the end</span>
 </div>
 <div class="table-responsive">
 <table class="table table-hover align-middle arena-table mb-0">
   <thead><tr>
-    <th class="text-center">#</th><th>Startup</th><th>Sector</th><th class="text-center">Rounds completed</th><th>Current status</th><th>Checked in</th><th>Registered</th>
+    <th class="text-center">#</th><th>Startup</th><th>Sector</th><th class="text-center">Rounds completed</th><th>Current status</th><th>In queue since</th><th>Registered</th>
     {% if mode == 'admin' %}<th class="text-end">Actions</th>{% endif %}
   </tr></thead>
   <tbody>
   {% for e in entries %}
-    {% ifchanged e.startup.rounds_completed %}
-      <tr class="group-row"><td colspan="8">{% if e.startup.rounds_completed == 0 %}Priority 1 · no mentorship yet{% else %}Priority 2 · Round 1 completed{% endif %}</td></tr>
-    {% endifchanged %}
     <tr class="{% if e.status != 'waiting' %}row-in_session{% endif %}">
       <td class="text-center fw-bold fs-5">{{ e.position|default:"–" }}</td>
       <td><div class="fw-semibold">{{ e.startup.name }}</div><div class="small text-muted">{{ e.startup.registration_id }}</div></td>
       <td>{{ e.startup.sector }}</td>
       <td class="text-center"><span class="badge rounded-pill {% if e.startup.rounds_completed %}text-bg-info{% else %}text-bg-light border{% endif %}">{{ e.startup.rounds_completed }}</span></td>
       <td>{% include "partials/queue_badge.html" %}</td>
-      <td class="small">{{ e.checked_in_at|time:"H:i" }}</td>
+      <td class="small">{{ e.queue_key|time:"H:i" }}{% if e.queue_key != e.checked_in_at %}<div class="text-muted">checked in {{ e.checked_in_at|time:"H:i" }}</div>{% endif %}</td>
       <td class="small text-muted">{{ e.startup.registered_at|date:"d M H:i"|default:"–" }}</td>
       {% if mode == 'admin' %}
       <td class="text-end text-nowrap">
@@ -27,10 +24,10 @@
         <form method="post" action="{% url 'admin_waitlist_move' e.pk %}" class="d-inline">{% csrf_token %}
           <input type="hidden" name="next" value="{{ request.headers.hx_current_url|default:'' }}">
           <div class="btn-group btn-group-sm ms-1">
-            <button name="dir" value="top" class="btn btn-outline-dark" title="Top of its group">⤒</button>
+            <button name="dir" value="top" class="btn btn-outline-dark" title="Top of the queue">⤒</button>
             <button name="dir" value="up" class="btn btn-outline-dark" title="Up">↑</button>
             <button name="dir" value="down" class="btn btn-outline-dark" title="Down">↓</button>
-            <button name="dir" value="bottom" class="btn btn-outline-dark" title="Bottom of its group">⤓</button>
+            <button name="dir" value="bottom" class="btn btn-outline-dark" title="Bottom of the queue">⤓</button>
           </div>
         </form>
         <a class="btn btn-sm btn-link" href="{% url 'admin_startup' e.startup.pk %}">Open</a>

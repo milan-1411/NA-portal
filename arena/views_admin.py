@@ -62,7 +62,7 @@ def tables_partial(request):
     sector = request.GET.get("sector")
     if sector:
         states = [s for s in states if s.session and str(s.session.startup.sector_id) == sector
-                  or any(str(p.pk) == sector for p in s.preferences)]
+                  or any(str(sec.pk) == sector for _, sec, _ in s.preferences)]
     return render(request, "admin/_tables_grid.html", {"states": states, "slot": slot})
 
 
@@ -114,8 +114,10 @@ def table_action(request, table_id):
         return perform(request, go, lambda s: f"{s.startup.name} assigned to {table} (Round {s.round_number}).", back)
     if op == "end":
         return perform(request, lambda: svc.end_session(session_id, u, admin_override=True,
-                                                        notes=request.POST.get("notes", "")),
-                       lambda s: f"Session completed by admin override. {s.startup.name} now has {s.round_number} round(s); table freed.",
+                                                        notes=request.POST.get("notes", ""),
+                                                        after=request.POST.get("after") or svc.AFTER_EXIT),
+                       lambda s: f"Session completed by admin override. {s.startup.name} now has {s.round_number} round(s); table freed."
+                       + svc.after_round_message(s),
                        back)
     if op == "cancel":
         return perform(request, lambda: svc.cancel_session(session_id, u, request.POST.get("reason", "Removed by admin")),

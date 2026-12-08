@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block title %}Investor Check-In{% endblock %}
+{% extends "base.html" %}{% block title %}Investor Check-In{% endblock %}{% load arena_tags %}
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
   <div><h1 class="h3 mb-0">Investor Check-In</h1>
@@ -20,7 +20,7 @@
 <tr class="{% if not c.is_active %}text-muted{% endif %}">
   <td class="fw-bold fs-5">{{ c.table.number }}</td>
   <td class="fw-semibold">{{ c.investor.full_name }}</td><td>{{ c.investor.organization }}</td><td>{{ c.investor.designation }}</td>
-  <td>{% for p in c.investor.ordered_preferences %}<span class="badge pref-badge">{{ forloop.counter }}. {{ p.name }}</span> {% endfor %}</td>
+  <td>{% ranked_prefs c.investor as prefs %}{% include "partials/pref_badges.html" %}</td>
   <td class="small">{% if c.is_active %}<span class="badge text-bg-success">Checked in</span>{% else %}<span class="badge text-bg-secondary">Ended {{ c.ended_at|date:"d M H:i" }}</span>{% endif %}<br>{{ c.checked_in_at|date:"d M H:i" }} · {{ c.get_method_display }}{% if c.checked_in_by %} by {{ c.checked_in_by }}{% endif %}</td>
   <td class="text-end text-nowrap">
     {% if c.is_active %}

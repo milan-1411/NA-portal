@@ -65,19 +65,37 @@ class RulesTests(ArenaFixture, TestCase):
     def names(self, slot=None):
         return [e.startup.name for e in svc.waitlist(slot or self.slot1)]
 
-    def test_round1_moves_behind_all_zero_round_startups(self):
+    def test_queue_is_first_come_first_served_by_checkin_time(self):
+        """A startup back from Round 1 goes behind everyone already waiting, but ahead of anyone
+        who checks in after it came back. The round count never changes the order."""
         a, b, c, d = (self.startup(i) for i in range(4))
         for s in (a, b, c, d):
             self.checkin(s)
         self.seat(0, 0)
         s = svc.start_session(self.slot1, self.tables[0], a.id, self.org)
         self.assertEqual(s.round_number, 1)
-        svc.end_session(s.id, self.org)
+        svc.end_session(s.id, self.org)  # S0 is back in the waiting area now
         e = self.startup(5)
-        self.checkin(e)  # checks in after A finished Round 1: still ahead of A
-        self.assertEqual(self.names(), ["S1", "S2", "S3", "S5", "S0"])
+        self.checkin(e)  # checks in after S0 came back: goes behind S0
+        self.assertEqual(self.names(), ["S1", "S2", "S3", "S0", "S5"])
+        self.assertEqual([x.position for x in svc.waitlist(self.slot1)], [1, 2, 3, 4, 5])
         a.refresh_from_db()
         self.assertEqual(a.rounds_completed, 1)
+
+    def test_one_round_startup_waiting_longer_stays_ahead_of_fresh_checkins(self):
+        a, b = self.startup(1), self.startup(2)
+        self.checkin(a)
+        self.seat(0, 0)
+        self.seat(1, 1)
+        svc.end_session(svc.start_session(self.slot1, self.tables[0], a.id, self.org).id, self.org)
+        self.checkin(b)  # B checks in fresh after A came back from Round 1
+        self.assertEqual(self.names(), ["S1", "S2"])
+        # another fresh startup checks in while B is in Round 1; B comes back after it
+        svc.start_session(self.slot1, self.tables[1], b.id, self.org)
+        c = self.startup(3)
+        self.checkin(c)
+        svc.end_session(StartupCheckIn.objects.get(startup=b).current_session_id, self.org)
+        self.assertEqual(self.names(), ["S1", "S3", "S2"])
 
     def test_round2_completes_and_exits(self):
         a = self.startup(1)
@@ -87,11 +105,41 @@ class RulesTests(ArenaFixture, TestCase):
         svc.end_session(svc.start_session(self.slot1, self.tables[0], a.id, self.org).id, self.org)
         s2 = svc.start_session(self.slot1, self.tables[1], a.id, self.org)
         self.assertEqual(s2.round_number, 2)
-        svc.end_session(s2.id, self.org)
+        svc.end_session(s2.id, self.org)  # default after Round 2: Exit
         a.refresh_from_db()
         self.assertEqual((a.rounds_completed, a.status), (2, Startup.Status.COMPLETED))
         self.assertEqual(self.names(), [])
         self.assertEqual(StartupCheckIn.objects.get(startup=a).status, "completed")
+
+    def test_round2_back_to_waiting_allows_round3_then_exits(self):
+        a, b = self.startup(1), self.startup(2)
+        self.checkin(a)
+        self.seat(0, 0)
+        self.seat(1, 1)
+        self.seat(2, 2)
+        svc.add_organizer_table(self.slot1, self.org, self.tables[2], self.admin)
+        svc.end_session(svc.start_session(self.slot1, self.tables[0], a.id, self.org).id, self.org)
+        s2 = svc.start_session(self.slot1, self.tables[1], a.id, self.org)
+        self.checkin(b)  # waiting before A's Round 2 ends
+        c = Client()
+        c.force_login(self.org)
+        r = c.get(reverse("org_arena_partial"))
+        self.assertContains(r, "End · Exit")
+        self.assertContains(r, "End · Back to waiting")
+        r = c.post(reverse("org_end_session", args=[s2.id]), {"after": "waiting"}, follow=True)
+        self.assertContains(r, "back in the waiting area")
+        a.refresh_from_db()
+        self.assertEqual((a.rounds_completed, a.status), (2, Startup.Status.ACTIVE))
+        self.assertEqual(self.names(), ["S2", "S1"])  # back of the queue
+        s3 = svc.start_session(self.slot1, self.tables[2], a.id, self.org)
+        self.assertEqual(s3.round_number, 3)
+        self.assertEqual(StartupCheckIn.objects.get(startup=a).status, "round_3")
+        svc.end_session(s3.id, self.org, after="waiting")  # after Round 3 it always exits
+        a.refresh_from_db()
+        self.assertEqual((a.rounds_completed, a.status), (3, Startup.Status.COMPLETED))
+        self.assertEqual(self.names(), ["S2"])
+        with self.assertRaises(svc.ArenaError):
+            svc.end_session(s3.id, self.org)
 
     def test_never_meets_same_investor_twice_even_in_another_slot(self):
         a = self.startup(1)
@@ -199,11 +247,13 @@ class RulesTests(ArenaFixture, TestCase):
         svc.start_session(self.slot1, self.tables[2], busy.id, self.org2)
         ci, found = svc.startup_finding(self.slot1, self.tables[0])
         self.assertEqual(ci.investor, self.inv[0])
-        self.assertEqual([sec for _, sec in found["prefs"]], [self.fin, self.ai, self.mkt])
+        self.assertEqual([sec for _, sec, _ in found["prefs"]], [self.fin, self.ai, self.mkt])  # no "Other" sector in this fixture
         names = lambda key: [e.startup.name for e in found[key]]
-        self.assertEqual(names("round0"), ["S1", "S2", "S3"])  # queue order, investor's sectors only
-        self.assertEqual(names("round1"), ["S5"])
-        self.assertEqual(found["round1"][0].previous_investor, self.inv[1])
+        # investor's sectors only; preference 1 (fintech) first, then 2 (ai), 3 (mkt);
+        # queue order inside one preference: S5 checked in first but came back from Round 1 later
+        self.assertEqual(names("waiting"), ["S1", "S5", "S2", "S3"])
+        self.assertEqual([e.pref_rank for e in found["waiting"]], [1, 1, 2, 3])
+        self.assertEqual(found["waiting"][1].previous_investor, self.inv[1])
         self.assertEqual(names("in_arena"), ["S7"])  # at table 3 in its first round, with a timer
         self.assertEqual(found["in_arena"][0].session.table, self.tables[2])
         self.assertEqual(names("others"), ["S4"])  # outside the sectors: last resort
@@ -211,7 +261,7 @@ class RulesTests(ArenaFixture, TestCase):
         c = Client()
         c.force_login(self.org)
         r = c.get(reverse("org_finding_partial"), {"table": self.tables[0].number})
-        for text in ("Waiting, no round yet", "one round done", "at other tables", "Other waiting startups", "arena-timer"):
+        for text in ("Waiting in this investor", "Pref 1", "at other tables", "Other waiting startups", "arena-timer"):
             self.assertContains(r, text)
 
     def test_end_of_session_clears_checkins(self):
@@ -266,7 +316,7 @@ class RulesTests(ArenaFixture, TestCase):
         a.refresh_from_db()
         self.assertEqual((s2.round_number, a.rounds_completed, a.status), (1, 1, "active"))
 
-    def test_queue_move_stays_inside_group(self):
+    def test_queue_move_across_round_counts(self):
         a, b, c = self.startup(1), self.startup(2), self.startup(3)
         for s in (a, b, c):
             self.checkin(s)
@@ -616,3 +666,44 @@ class ViewTests(ArenaFixture, TestCase):
         self.assertEqual(mail.outbox[0].to, ["founder@example.com"])
         self.assertEqual(mail.outbox[0].attachments[0][0], "QR_R1.png")
         self.assertNotIn("founder@example.com", startup_qr.qr_link(a))
+
+
+class PreferenceOrderTests(ArenaFixture, TestCase):
+    def setUp(self):
+        self.build()
+        self.other = Sector.objects.create(name="Other", code="other")
+
+    def test_finding_sorted_by_preference_with_other_as_implicit_fourth(self):
+        # investor 0 prefers fintech, ai, mkt (1, 2, 3); Other is implicit 4; health is unrelated
+        o, m, h, a, f = (self.startup(1, self.other), self.startup(2, self.mkt), self.startup(3, self.health),
+                         self.startup(4, self.ai), self.startup(5, self.fin))
+        for s in (o, m, h, a, f):  # check-in order is the reverse of preference order
+            self.checkin(s)
+        self.seat(0, 0)
+        ci, found = svc.startup_finding(self.slot1, self.tables[0])
+        self.assertEqual([(r, sec.name, imp) for r, sec, imp in found["prefs"]],
+                         [(1, "Fintech", False), (2, "AI / Deep Tech", False), (3, "Marketplace", False), (4, "Other", True)])
+        self.assertEqual([e.startup.name for e in found["waiting"]], ["S5", "S4", "S2", "S1"])
+        self.assertEqual([e.pref_rank for e in found["waiting"]], [1, 2, 3, 4])
+        self.assertEqual([e.startup.name for e in found["others"]], ["S3"])
+        # an "Other" startup starts without the off-sector warning; health still warns
+        svc.start_session(self.slot1, self.tables[0], o.id, self.org)
+        self.seat(1, 1)
+        with self.assertRaises(svc.NeedsConfirmation):
+            svc.start_session(self.slot1, self.tables[1], h.id, self.org)
+        # the page shows the implicit preference
+        c = Client()
+        c.force_login(self.org)
+        r = c.get(reverse("org_arena_partial"))
+        self.assertContains(r, "4. Other (auto)")
+
+    def test_investor_who_chose_other_or_is_agnostic_gets_no_extra(self):
+        inv = self.make_investor("Picks Other", [self.fin, self.other])
+        self.assertEqual([(r, sec.code, imp) for r, sec, imp in inv.ranked_preferences()],
+                         [(1, "fintech", False), (2, "other", False)])
+        agn = Sector.objects.create(name="Sector Agnostic", code="sector_agnostic")
+        inv2 = self.make_investor("Any", [agn])
+        self.assertEqual(len(inv2.ranked_preferences()), 1)
+        two = self.make_investor("Two", [self.fin, self.ai])
+        self.assertEqual(two.ranked_preferences()[-1][:2], (3, self.other))
+        self.assertEqual(self.make_investor("None", []).ranked_preferences(), [])

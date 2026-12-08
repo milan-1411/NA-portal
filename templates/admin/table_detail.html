@@ -13,10 +13,13 @@
     {% if state.session %}{% with s=state.session %}
     <div class="card border-danger mb-3"><div class="card-body">
       <h2 class="h6 text-danger">Emergency override</h2>
-      <p class="small text-muted mb-2">Ends the session as completed, updates the round count, returns the startup to the waiting list after Round 1 (or marks it Completed and exited after Round 2), and frees the table.</p>
+      <p class="small text-muted mb-2">Ends the session as completed, updates the round count, returns the startup to the waiting area after Round 1 (after Round 2 you choose Exit or Back to waiting for a Round 3), and frees the table.</p>
       <form method="post" action="{% url 'admin_table_action' table.pk %}" class="d-flex flex-wrap gap-2" data-confirm="End {{ s.startup.name }}'s session and count Round {{ s.round_number }}?">{% csrf_token %}
         <input type="hidden" name="op" value="end"><input type="hidden" name="session_id" value="{{ s.pk }}">
         <input name="notes" class="form-control" placeholder="Note (optional), e.g. organizer forgot to end">
+        {% if s.round_number == 2 %}
+        <select name="after" class="form-select w-auto"><option value="exit">then Exit</option><option value="waiting">then Back to waiting area (Round 3)</option></select>
+        {% endif %}
         <button class="btn btn-danger">End session & count Round {{ s.round_number }}</button>
       </form>
       <div class="d-flex flex-wrap gap-2 mt-2">

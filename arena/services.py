@@ -12,7 +12,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 
-from directory.models import Investor, Startup
+from directory.models import AGNOSTIC_SECTOR_CODE, MAX_ROUNDS, NORMAL_ROUNDS, Investor, Startup
 from events.models import Event, EventSlot, Table
 
 from .models import (
@@ -66,18 +66,20 @@ def switch_slot(event, slot, user):
 
 
 def waitlist(slot, include_in_session=False):
-    """The slot's waiting list in priority order, with 1-based positions.
+    """The slot's waiting list in order, with 1-based positions.
 
-    Order: zero-round startups first, then one-round startups; FIFO inside each
-    group by queue_key (check-in time, or the time Round 1 ended).
+    Strictly first-come-first-served by queue_key: the time the startup checked in, or the time
+    it came back to the waiting area after a round. The number of rounds a startup has done
+    does not change its place: someone back from Round 1 goes behind everyone already waiting,
+    and ahead of everyone who checks in after them.
     """
     statuses = list(StartupCheckIn.WAITLIST_STATUSES)
     if include_in_session:
         statuses += list(StartupCheckIn.IN_SESSION_STATUSES)
     entries = list(
-        StartupCheckIn.objects.filter(slot=slot, status__in=statuses, startup__rounds_completed__lt=2)
+        StartupCheckIn.objects.filter(slot=slot, status__in=statuses, startup__rounds_completed__lt=MAX_ROUNDS)
         .select_related("startup__sector", "current_session__table", "current_session__investor")
-        .order_by("startup__rounds_completed", "queue_key", "id")
+        .order_by("queue_key", "id")
     )
     pos = 0
     for e in entries:
@@ -102,7 +104,7 @@ def last_investor_map(startup_ids):
 
 
 def move_in_queue(entry_id, direction, user):
-    """Admin reorder inside the entry's own priority group (up, down, top, bottom)."""
+    """Admin reorder of a waiting startup (up, down, top, bottom) in the one first-come queue."""
     with transaction.atomic():
         entry = StartupCheckIn.objects.select_for_update(of=("self",)).select_related("startup", "slot__day__event").get(pk=entry_id)
         if entry.status not in StartupCheckIn.WAITLIST_STATUSES:
@@ -110,7 +112,7 @@ def move_in_queue(entry_id, direction, user):
         group = list(
             StartupCheckIn.objects.select_for_update(of=("self",))
             .filter(slot=entry.slot, status__in=StartupCheckIn.WAITLIST_STATUSES,
-                    startup__rounds_completed=entry.startup.rounds_completed)
+                    startup__rounds_completed__lt=MAX_ROUNDS)
             .order_by("queue_key", "id")
         )
         idx = next(i for i, e in enumerate(group) if e.pk == entry.pk)
@@ -118,7 +120,7 @@ def move_in_queue(entry_id, direction, user):
         if direction in ("up", "down"):
             j = idx - 1 if direction == "up" else idx + 1
             if j < 0 or j >= len(group):
-                raise ArenaError("Already at the edge of its group.")
+                raise ArenaError("Already at the edge of the queue.")
             other = group[j]
             a, b = entry.queue_key, other.queue_key
             if a == b:
@@ -146,7 +148,7 @@ def checkin_startup(slot, startup_id, user):
     with transaction.atomic():
         startup = Startup.objects.select_for_update(of=("self",)).get(pk=startup_id, event=event)
         if startup.status == Startup.Status.COMPLETED:
-            raise ArenaError(f"{startup.name} has already completed both rounds.")
+            raise ArenaError(f"{startup.name} has already finished its rounds and exited.")
         if startup.status == Startup.Status.EXITED:
             raise ArenaError(f"{startup.name} is marked as exited. An admin can restore it.")
         if startup.status == Startup.Status.REMOVED:
@@ -323,8 +325,8 @@ def start_session(slot, table, startup_id, user, confirm_off_sector=False):
             raise ArenaError(f"{table} is not one of your tables. Add it in Arena Status first.")
         if startup.status != Startup.Status.ACTIVE:
             raise ArenaError(f"{startup.name} is {startup.get_status_display().lower()} and cannot start a session.")
-        if startup.rounds_completed >= 2:
-            raise ArenaError(f"{startup.name} has already completed both rounds.")
+        if startup.rounds_completed >= MAX_ROUNDS:
+            raise ArenaError(f"{startup.name} has already had {MAX_ROUNDS} rounds, the most allowed.")
         entry = StartupCheckIn.objects.select_for_update(of=("self",)).filter(slot=slot, startup=startup).first()
         if not entry:
             raise ArenaError(f"{startup.name} is not checked in. Check it in at the registration desk first.")
@@ -346,9 +348,8 @@ def start_session(slot, table, startup_id, user, confirm_off_sector=False):
                 f"Blocked: {startup.name} already met {investor.full_name} "
                 f"({timezone.localtime(met.started_at):%d %b %H:%M}). "
                 "A startup cannot meet the same investor twice.")
-        prefs = list(investor.preferences.values_list("sector_id", flat=True))
-        agnostic = investor.preferences.filter(sector__code="sector_agnostic").exists()
-        if prefs and not agnostic and startup.sector_id not in prefs and not confirm_off_sector:
+        rank_of, any_sector = preference_ranks(investor)
+        if not any_sector and startup.sector_id not in rank_of and not confirm_off_sector:
             raise NeedsConfirmation(
                 f"{startup.name} is in {startup.sector}, which is not one of {investor.full_name}'s preferred sectors. Start anyway?")
 
@@ -361,7 +362,7 @@ def start_session(slot, table, startup_id, user, confirm_off_sector=False):
                 )
         except IntegrityError:
             raise ArenaError("Someone else just changed this table or startup. Please refresh and try again.")
-        entry.status = QS.ROUND_2 if round_number == 2 else QS.ROUND_1
+        entry.status = {1: QS.ROUND_1, 2: QS.ROUND_2}.get(round_number, QS.ROUND_3)
         entry.current_session = session
         entry.save(update_fields=["status", "current_session"])
         TableAttention.objects.filter(slot=slot, table=table, resolved_at__isnull=True,
@@ -389,15 +390,23 @@ def extend_session(session_id, minutes, user):
     return s
 
 
-def end_session(session_id, user, admin_override=False, notes=""):
+AFTER_EXIT = "exit"
+AFTER_WAITING = "waiting"
+
+
+def end_session(session_id, user, admin_override=False, notes="", after=AFTER_EXIT):
     """Complete a session: count the round and move the startup on.
 
-    Round 1 -> back to the waiting list, behind every zero-round startup and
-               behind earlier one-round startups.
-    Round 2 -> startup Completed and exits the arena.
+    Round 1 -> back to the waiting area, behind everyone already waiting (first come, first served).
+    Round 2 -> the organizer chooses `after`:
+               "exit"    the startup is Completed and leaves every list (default);
+               "waiting" back to the waiting area, like after Round 1, for a rare Round 3.
+    Round 3 -> always Completed and exits.
     Ending an already-ended session is refused, so a double click can never
     count a round twice.
     """
+    if after not in (AFTER_EXIT, AFTER_WAITING):
+        raise ArenaError("Choose Exit or Back to waiting area.")
     with transaction.atomic():
         s = MentorshipSession.objects.select_for_update(of=("self",)).select_related("slot__day__event", "table", "investor").get(pk=session_id)
         event = s.slot.day.event
@@ -407,7 +416,7 @@ def end_session(session_id, user, admin_override=False, notes=""):
             raise ArenaError(f"{s.table} is not one of your tables.")
         startup = Startup.objects.select_for_update(of=("self",)).get(pk=s.startup_id)
         now = timezone.now()
-        new_rounds = min(startup.rounds_completed + 1, 2)
+        new_rounds = min(startup.rounds_completed + 1, MAX_ROUNDS)
         s.status = SS.COMPLETED
         s.ended_at = now
         s.ended_by = user
@@ -429,17 +438,19 @@ def end_session(session_id, user, admin_override=False, notes=""):
             user, s.slot, **refs)
         if admin_override:
             log(event, A.ADMIN_OVERRIDE, f"Admin ended the session at {s.table} remotely", user, s.slot, **refs)
-        if new_rounds >= 2:
+        back_to_waiting = new_rounds < NORMAL_ROUNDS or (new_rounds < MAX_ROUNDS and after == AFTER_WAITING)
+        if not back_to_waiting:
             startup.status = Startup.Status.COMPLETED
             startup.exited_at = now
             if entry:
                 entry.status = QS.COMPLETED
-            log(event, A.STARTUP_EXITED, f"{startup.name} completed both rounds and exited", user, s.slot, startup=startup)
+            log(event, A.STARTUP_EXITED, f"{startup.name} exited after Round {new_rounds}", user, s.slot, startup=startup)
         else:
             if entry:
                 entry.status = QS.WAITING
-                entry.queue_key = now  # back of the one-round group
-            log(event, A.RETURNED_TO_WAITLIST, f"{startup.name} returned to the waiting list (1 round done)",
+                entry.queue_key = now  # behind everyone already waiting, ahead of later check-ins
+            log(event, A.RETURNED_TO_WAITLIST,
+                f"{startup.name} returned to the waiting area ({new_rounds} round{'s' if new_rounds > 1 else ''} done)",
                 user, s.slot, startup=startup)
         startup.save(update_fields=["rounds_completed", "status", "exited_at"])
         if entry:
@@ -447,6 +458,14 @@ def end_session(session_id, user, admin_override=False, notes=""):
             entry.save(update_fields=["status", "queue_key", "current_session"])
         broadcast(s.slot_id, "tables", "waitlist", "stats")
     return s
+
+
+def after_round_message(session):
+    """Staff message for where the startup went after its session ended."""
+    entry = StartupCheckIn.objects.filter(slot=session.slot_id, startup=session.startup_id).only("status").first()
+    if entry and entry.status == QS.WAITING:
+        return " It is back in the waiting area, behind everyone already waiting."
+    return " It has exited and is off every list."
 
 
 def cancel_session(session_id, user, reason=""):
@@ -480,7 +499,7 @@ def cancel_session(session_id, user, reason=""):
 
 def _sync_startup_state(startup, slot, now):
     """After a round-count change, make status and the current slot's queue entry agree."""
-    if startup.rounds_completed >= 2:
+    if startup.rounds_completed >= NORMAL_ROUNDS:
         if startup.status == Startup.Status.ACTIVE:
             startup.status = Startup.Status.COMPLETED
             startup.exited_at = now
@@ -497,8 +516,8 @@ def _sync_startup_state(startup, slot, now):
 def set_rounds(startup_id, value, user, reason=""):
     """Admin correction of a round count. Lowering it voids the later completed sessions."""
     value = int(value)
-    if value not in (0, 1, 2):
-        raise ArenaError("Round count must be 0, 1 or 2.")
+    if value not in range(MAX_ROUNDS + 1):
+        raise ArenaError(f"Round count must be between 0 and {MAX_ROUNDS}.")
     with transaction.atomic():
         startup = Startup.objects.select_for_update(of=("self",)).select_related("event__current_slot").get(pk=startup_id)
         if MentorshipSession.objects.filter(startup=startup, status=SS.ACTIVE).exists():
@@ -543,8 +562,8 @@ def admin_set_session_status(session_id, new_status, user, reason=""):
         if s_status_final == SS.COMPLETED:
             completed.append(s)
         completed.sort(key=lambda x: x.started_at)
-        if len(completed) > 2:
-            raise ArenaError("That would give the startup more than two completed rounds.")
+        if len(completed) > MAX_ROUNDS:
+            raise ArenaError(f"That would give the startup more than {MAX_ROUNDS} completed rounds.")
         for c in completed:
             if c.pk != s.pk:
                 MentorshipSession.objects.filter(pk=c.pk).update(status=SS.CANCELLED)
@@ -580,7 +599,7 @@ def set_startup_status(startup_id, status, user, reason=""):
                 status=QS.EXITED)
             action = A.STARTUP_EXITED if status == Startup.Status.EXITED else A.ADMIN_OVERRIDE
         elif status == "restore":
-            startup.status = Startup.Status.COMPLETED if startup.rounds_completed >= 2 else Startup.Status.ACTIVE
+            startup.status = Startup.Status.COMPLETED if startup.rounds_completed >= NORMAL_ROUNDS else Startup.Status.ACTIVE
             startup.exited_at = None if startup.status == Startup.Status.ACTIVE else startup.exited_at
             if startup.status == Startup.Status.ACTIVE and slot:
                 StartupCheckIn.objects.filter(startup=startup, slot=slot, status__in=[QS.COMPLETED, QS.EXITED]).update(
@@ -614,7 +633,8 @@ class TableState:
 
     @property
     def preferences(self):
-        return self.investor.ordered_preferences() if self.investor else []
+        """[(rank, sector, implicit)], including the implicit "Other"."""
+        return self.investor.ranked_preferences() if self.investor else []
 
     @property
     def status(self):
@@ -657,51 +677,68 @@ def table_states(slot, tables=None):
     return out
 
 
+def preference_ranks(investor):
+    """(sector_id -> rank, any_sector) for an investor, with "Other" as an implicit last preference.
+
+    any_sector is True for an investor with no preferences or with "Sector Agnostic": every sector
+    matches them, so ranks do not order anything.
+    """
+    ranked = investor.ranked_preferences()
+    any_sector = not ranked or any(sec.code == AGNOSTIC_SECTOR_CODE for _, sec, _ in ranked)
+    return {sec.id: rank for rank, sec, _ in ranked}, any_sector
+
+
 def startup_finding(slot, table):
     """Filter (never recommend) startups for the investor at a table.
 
     Returns (checkin, result). result is a dict:
-      prefs     [(rank, sector)] in the investor's order
-      round0    waiting startups in the investor's sectors with no round yet (queue order)
-      round1    the same with one round done
+      prefs     [(rank, sector, implicit)] in the investor's order; "Other" is added as an
+                implicit last preference (4 for someone with three choices)
+      waiting   waiting startups in the investor's sectors, sorted by preference (1, 2, 3, then
+                Other) and, inside one preference, by queue position (first come, first served)
       in_arena  startups in the investor's sectors that are at another table in their first round:
-                they can come here next. Soonest to finish first; each has .session for the timer.
+                they can come here next. Sorted by preference, then soonest to finish; each has
+                .session for the timer.
       others    waiting startups outside the investor's sectors (last resort), queue order
-    Startups that already met this investor, finished both rounds, or left are never listed.
-    An investor with no preferences, or with "Sector Agnostic", matches every sector.
+    Each listed startup has .pref_rank. Startups that already met this investor, finished their
+    rounds, or left are never listed. An investor with no preferences, or with "Sector Agnostic",
+    matches every sector.
     """
     ci = active_investor_checkin(slot, table)
     if not ci:
         return None, {}
     investor = ci.investor
-    prefs = sorted(investor.preferences.select_related("sector"), key=lambda p: p.rank)
+    ranked = investor.ranked_preferences()
+    rank_of, any_sector = preference_ranks(investor)
     met_ids = set(MentorshipSession.objects.filter(investor=investor, status=SS.COMPLETED).values_list("startup_id", flat=True))
-    rank_of = {p.sector_id: p.rank for p in prefs}
-    any_sector = not prefs or any(p.sector.code == "sector_agnostic" for p in prefs)
 
     def matches(e):
         return any_sector or e.startup.sector_id in rank_of
 
+    def by_pref(e):
+        return e.pref_rank if e.pref_rank is not None else 99
+
     entries = [
         e for e in waitlist(slot, include_in_session=True)
-        if e.startup.status == Startup.Status.ACTIVE and e.startup.rounds_completed < 2 and e.startup_id not in met_ids
+        if e.startup.status == Startup.Status.ACTIVE and e.startup.rounds_completed < MAX_ROUNDS
+        and e.startup_id not in met_ids
     ]
     last = last_investor_map([e.startup_id for e in entries if e.startup.rounds_completed])
     for e in entries:
         e.previous_investor = last.get(e.startup_id)
         e.pref_rank = rank_of.get(e.startup.sector_id)
         e.session = e.current_session
-    waiting = [e for e in entries if e.status in StartupCheckIn.WAITLIST_STATUSES]
+    waiting = [e for e in entries if e.status in StartupCheckIn.WAITLIST_STATUSES]  # queue order
     in_session = [e for e in entries if e.status in StartupCheckIn.IN_SESSION_STATUSES and e.session
                   and e.session.status == SS.ACTIVE and e.session.table_id != table.id]
     result = {
-        "prefs": [(p.rank, p.sector) for p in prefs],
+        "prefs": ranked,
         "any_sector": any_sector,
-        "round0": [e for e in waiting if matches(e) and e.startup.rounds_completed == 0],
-        "round1": [e for e in waiting if matches(e) and e.startup.rounds_completed == 1],
+        # sorted() is stable, so inside one preference the queue order is kept
+        "waiting": sorted([e for e in waiting if matches(e)], key=by_pref),
         # a startup in its first round can still have a second; one in its second round is done after it
         "in_arena": sorted([e for e in in_session if matches(e) and e.startup.rounds_completed == 0],
-                           key=lambda e: e.session.planned_end),
+                           key=lambda e: (by_pref(e), e.session.planned_end)),
         "others": [] if any_sector else [e for e in waiting if not matches(e)],
     }
     return ci, result
