@@ -6,6 +6,7 @@
     <form class="d-flex gap-2"><input name="q" value="{{ q }}" class="form-control" placeholder="Search name, org, email">
       <select name="missing" class="form-select w-auto"><option value="">All</option><option value="prefs" {% if missing == 'prefs' %}selected{% endif %}>Missing preferences</option><option value="details" {% if missing == 'details' %}selected{% endif %}>Missing designation/organization</option></select>
       <button class="btn btn-outline-dark">Search</button></form>
+    <div class="btn-group"><a class="btn btn-outline-success text-nowrap" href="?{% for k, v in params.items %}{% if k != 'page' and k != 'export' %}{{ k }}={{ v|urlencode }}&{% endif %}{% endfor %}export=xlsx">Export Excel</a><a class="btn btn-outline-success" href="?{% for k, v in params.items %}{% if k != 'page' and k != 'export' %}{{ k }}={{ v|urlencode }}&{% endif %}{% endfor %}export=csv">CSV</a></div>
     <a class="btn btn-outline-primary" href="{% url 'admin_import' 'investors' %}">Import</a>
     <a class="btn btn-primary text-nowrap" href="{% url 'admin_investor_new' %}">Add investor</a>
   </div>

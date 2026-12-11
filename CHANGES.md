@@ -156,3 +156,16 @@ Changed: `arena/models.py`, `arena/services.py`, `arena/urls.py`, `arena/views_d
 `events/models.py`, `templates/base.html`, `templates/desk/_scan_result.html`, `templates/desk/checkin.html`,
 `templates/organizer/_finding_results.html`, `templates/organizer/finding.html`, `templates/admin/startups.html`,
 `templates/admin/startup_detail.html`, `templates/public/base.html`.
+
+## Dec 11 (later): Export buttons
+- **Startup Directory** and **Investor Directory** have **Export Excel** and **CSV** buttons (admin only).
+  The download follows the filters on the page (search, sector, status, rounds, day), and is built from
+  live data when you press it.
+- Startups: registration ID, name, sector, assigned day, slot shown to the startup, Day 1 / Day 2 opening
+  attendance times, check-in time, arena status, queue position, current table and investor, rounds,
+  meetings so far (round, investor, table), directory status, founder, email, phone, team size,
+  co-founders, registration time.
+- Investors: name, designation, organization, email, phone, preferences 1-3, slots attending, checked in
+  now, table, check-in time, current meeting, meetings completed, startups met, active, notes.
+- Files: `arena/exports.py` (new), `arena/views_admin.py`, `templates/admin/startups.html`,
+  `templates/admin/investors.html`, `arena/tests_allocation.py`.

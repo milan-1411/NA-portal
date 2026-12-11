@@ -18,7 +18,7 @@ from directory import importers
 from directory.models import Investor, InvestorSectorPreference, Startup
 from events.models import Event, EventDay, EventSlot, Sector, Table
 
-from . import allocation
+from . import allocation, exports
 from . import services as svc
 from . import startup_qr
 from .forms import DayForm, EventForm, ImportForm, InvestorForm, SectorForm, SlotForm, StaffUserForm, StartupForm
@@ -218,13 +218,16 @@ def investors(request):
         qs = qs.filter(Q(designation="") | Q(organization=""))
     qs = qs.distinct()
     slot = view_slot(request, event)
+    if request.GET.get("export") in ("xlsx", "csv"):
+        headers, rows = exports.investor_rows(event, slot, Investor.objects.filter(pk__in=qs.values("pk")))
+        return exports.respond(headers, rows, "investors", request.GET["export"])
     seated = {c.investor_id: c.table for c in InvestorCheckIn.objects.filter(slot=slot, is_active=True).select_related("table")} if slot else {}
     page = Paginator(qs, 50).get_page(request.GET.get("page"))
     for inv in page:
         inv.seated_at = seated.get(inv.id)
     no_prefs = Investor.objects.filter(event=event, is_active=True, preferences__isnull=True).count()
     return render(request, "admin/investors.html", {"page": page, "q": q, "section": "investors", "slot": slot,
-                                                    "missing": missing, "no_prefs": no_prefs})
+                                                    "missing": missing, "no_prefs": no_prefs, "params": request.GET})
 
 
 @admin_required
@@ -300,24 +303,32 @@ def import_template(request, kind):
 # ------------------------------------------------------------------ startups
 
 
-@admin_required
-def startups(request):
-    event = active_event()
-    slot = view_slot(request, event)
+def _startup_filter(request, event):
     qs = Startup.objects.filter(event=event).select_related("sector")
     q = request.GET.get("q", "").strip()
     if q:
         qs = qs.filter(Q(name__icontains=q) | Q(registration_id__icontains=q))
-    if request.GET.get("sector"):
+    if request.GET.get("sector", "").isdigit():
         qs = qs.filter(sector_id=request.GET["sector"])
     if request.GET.get("status"):
         qs = qs.filter(status=request.GET["status"])
-    if request.GET.get("rounds") not in (None, ""):
+    if request.GET.get("rounds", "").isdigit():
         qs = qs.filter(rounds_completed=request.GET["rounds"])
     if request.GET.get("day") in ("1", "2"):
         qs = qs.filter(assigned_day=request.GET["day"])
     elif request.GET.get("day") == "none":
         qs = qs.filter(assigned_day__isnull=True)
+    return qs, q
+
+
+@admin_required
+def startups(request):
+    event = active_event()
+    slot = view_slot(request, event)
+    qs, q = _startup_filter(request, event)
+    if request.GET.get("export") in ("xlsx", "csv"):
+        headers, rows = exports.startup_rows(event, slot, qs)
+        return exports.respond(headers, rows, "startups", request.GET["export"])
     page = Paginator(qs, 50).get_page(request.GET.get("page"))
     entries = {e.startup_id: e for e in StartupCheckIn.objects.filter(slot=slot, startup__in=list(page))} if slot else {}
     for s in page:

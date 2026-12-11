@@ -439,3 +439,38 @@ class TableAllocationTests(ArenaFixture, TestCase):
         desk = Client()
         desk.force_login(self.desk)
         self.assertEqual(desk.get(reverse("table_allocation")).status_code, 403)
+
+
+class ExportTests(ArenaFixture, TestCase):
+    def setUp(self):
+        self.build()
+
+    def test_exports(self):
+        import openpyxl
+        from io import BytesIO
+        s = self.startup(1)
+        Startup.objects.filter(pk=s.pk).update(assigned_day=2, name="=SUM(A1)")
+        self.startup(2, self.ai)
+        alloc.mark_attendance(self.event, s.pk, self.desk)
+        self.checkin(s)
+        self.seat(0, 0)
+        c = Client()
+        c.force_login(self.admin)
+        r = c.get(reverse("admin_startups") + "?export=xlsx&sector=" + str(self.fin.pk))
+        self.assertEqual(r.status_code, 200)
+        ws = openpyxl.load_workbook(BytesIO(r.content)).active
+        rows = list(ws.values)
+        self.assertEqual(len(rows), 2)  # header + the one fintech startup (filter respected)
+        h = rows[0]
+        row = dict(zip(h, rows[1]))
+        self.assertEqual(row["Slot shown to startup"], "Day 2")
+        self.assertTrue(row["Day 1 opening attendance"])
+        self.assertEqual(row["Arena status"], "WAITING")
+        self.assertFalse(str(row["Startup"]).startswith("="))
+        r = c.get(reverse("admin_investors") + "?export=csv")
+        text = r.content.decode("utf-8-sig")
+        self.assertIn("Investor 0", text)
+        self.assertIn("Preference 1", text)
+        desk = Client()
+        desk.force_login(self.desk)
+        self.assertEqual(desk.get(reverse("admin_startups") + "?export=xlsx").status_code, 403)
