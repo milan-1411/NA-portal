@@ -123,6 +123,9 @@ class Startup(models.Model):
     qr_token = models.CharField(max_length=64, unique=True, default=new_qr_token, editable=False,
                                 help_text="Secret token inside the startup's personal QR code.")
     qr_emailed_at = models.DateTimeField(null=True, blank=True, help_text="When the QR code was last emailed.")
+    assigned_day = models.PositiveSmallIntegerField(
+        null=True, blank=True, choices=[(1, "Day 1"), (2, "Day 2")],
+        help_text="The event day this startup was given. Day 1 startups are later split into Day 1.1 / Day 1.2.")
     rounds_completed = models.PositiveSmallIntegerField(default=0)  # 0-2, or 3 for a rare extra round
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
     exited_at = models.DateTimeField(null=True, blank=True)

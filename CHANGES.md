@@ -91,3 +91,68 @@ Tested on a copy that had live sessions and Called/Dispatched startups: every ro
   An investor with no preferences or "Sector Agnostic" matches every sector.
 - Startup QR codes page: "Download startup list with QR codes (.xlsx)" (one row per startup with a public QR image
   link and an =IMAGE() column for Google Sheets mail merge). Public QR picture route /qr/<token>.png.
+
+## Dec 11 change request: Day 1 slots, opening attendance, one-click table allocation, round order
+
+Nothing was rebuilt and no data is deleted. No new Python packages. 71 automated tests pass on
+PostgreSQL (29 new), plus a run on the real startup and investor files (473 startups, 247 investors,
+40 tables): the Day 1 split and the table allocation each take under 0.1 s.
+
+### Database migrations (run automatically by `start.sh` on deploy)
+| Migration | What it adds |
+|---|---|
+| `events/0003_event_allocation_settings` | Event: today's day (1/2), Day 1.1 size (default 100), slot length (default 180 min). |
+| `directory/0005_startup_assigned_day` | Startup: assigned day (1 or 2, empty until you upload it). |
+| `arena/0005_attendance_and_allocations` | New tables: opening attendance, day slot allocations (+ rows), table allocations (+ rows). |
+
+### 1. Opening ceremony attendance + Day 1.1 / Day 1.2
+- **Set each startup's day first:** Allocation → Day 1 slot allocation → *Upload the day list*
+  (.csv/.xlsx with Registration ID or Startup Name, and Day = 1 or 2; all rows checked before anything
+  changes). A `Day` column in the normal startup upload or the startup page also works.
+- **Scan screen** now shows two separate options: **1 · Attendance** (opening ceremony, today's day)
+  and **2 · Check-in** (unchanged). Attendance is its own table and never touches the waiting list;
+  marking twice changes nothing. List + CSV: Allocation → Opening attendance (desk and organizers can
+  view; admin can remove a wrong mark and set "today" to Day 1 or Day 2).
+- **Generate Day 1 Slot Allocation** (organizer and admin): uses Day 1 startups marked present and the
+  investors checked in at that moment. Each investor's preferences give weight (pref 1 = 3, 2 = 2,
+  3 = 1, Other = 0.5, sector-agnostic = 1); a startup's score is its best two investor matches, and an
+  investor's weight shrinks as their meetings fill, so the morning follows real demand across sectors.
+  The best 100 (setting) go to Day 1.1; every other Day 1 startup, including absentees, goes to Day 1.2.
+  Fewer attendees than 100: all attendees with a matching investor go in, capped by investor capacity
+  (investors × meetings per slot ÷ 2 rounds).
+- It is a **draft** until **Confirm & finalize**. Regenerating replaces the draft only; replacing a
+  final allocation needs the "Replace the current final allocation" tick. One final per day, enforced by
+  the database. CSV download of both lists.
+- **Startup slot lookup** (public, one common QR: Allocation → Startup slot lookup QR): the startup types
+  its name and sees name, day and slot: *Day 1.1 – Morning*, *Day 1.2 – Evening*, or just *Day 2*. It
+  reads the finalized allocation only. Before finalizing, Day 1 startups are told the slot comes at
+  about 10 AM. A Day 1 startup added after finalizing shows Day 1.2.
+- **The slot never restricts check-in.** No check is added anywhere in check-in; tests check in Day 1.2
+  startups in the morning, Day 1.1 in the evening, and Day 2 startups on Day 1.
+
+### 2. Generate Initial Table Allocation (Organizer → Table Allocation)
+- Takes every table with a checked-in investor and no running meeting (25 free tables → 25 matches),
+  and every startup on the waiting list, and solves the whole arena at once (optimal assignment), not
+  first-startup-to-first-table. Priority: Round 0 before Round 1, then preference 1, 2, 3, Other, then
+  queue order. A startup is never given an investor it already met. If a table can only get a startup
+  outside its investor's sectors, the row is marked "outside preferences".
+- Shows Table | Investor | Suggested startup | Match | Queue #, with a printable list for the waiting area.
+- **Confirm & start** starts those meetings through the normal start-session rules (timer starts,
+  startup moves to ROUND_1/ROUND_2, off the waiting list). Admins confirm all rows; an organizer confirms
+  their own tables, and the rest stay open in the same proposal for the other organizers. A row whose
+  startup, table or investor changed since the proposal is skipped with the reason, never double-booked.
+  A no-show is cancelled from Arena Status as before (keeps queue place, no round counted).
+
+### 3. Round order fix (Startup Finding and the table allocation)
+- Waiting startups are now ordered **Round 0: pref 1, 2, 3, Other → Round 1: pref 1, 2, 3, Other**, queue
+  order inside each group. "Other waiting startups" also lists Round 0 first. Round eligibility and the
+  never-meet-twice rule are unchanged.
+
+### Files
+New: `arena/allocation.py`, `arena/matching.py`, `arena/views_alloc.py`, `arena/tests_allocation.py`,
+`templates/allocation/*`, `templates/attendance/list.html`, `templates/public/slot_lookup.html`, 3 migrations.
+Changed: `arena/models.py`, `arena/services.py`, `arena/urls.py`, `arena/views_desk.py`,
+`arena/views_admin.py`, `arena/forms.py`, `arena/tests.py`, `directory/models.py`, `directory/importers.py`,
+`events/models.py`, `templates/base.html`, `templates/desk/_scan_result.html`, `templates/desk/checkin.html`,
+`templates/organizer/_finding_results.html`, `templates/organizer/finding.html`, `templates/admin/startups.html`,
+`templates/admin/startup_detail.html`, `templates/public/base.html`.

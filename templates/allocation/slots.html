@@ -1,0 +1,88 @@
+{% extends "base.html" %}{% block title %}Day 1 slot allocation{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <div>
+    <h1 class="h3 mb-0">Day 1 slot allocation</h1>
+    <div class="text-muted">Splits Day 1 startups into <strong>Day 1.1 – Morning</strong> (the best {{ event.morning_slot_size }}) and <strong>Day 1.2 – Evening</strong> (everyone else). Day 2 startups are not split: they see Day 2.</div>
+  </div>
+  {% if user.is_arena_admin %}<a class="btn btn-outline-dark" href="{% url 'admin_slot_lookup_qr' %}">Startup lookup QR</a>{% endif %}
+</div>
+
+<div class="alert alert-info py-2 small">The slot is only the time we ask the startup to report. It <strong>never</strong> restricts check-in: the desk can check in any startup at any time.</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-md-3"><div class="card card-body"><div class="small text-muted">Day 1 startups</div><div class="fs-3 fw-semibold">{{ counts.1 }}</div><div class="small text-muted">Day 2: {{ counts.2 }}{% if counts.none %} · no day: {{ counts.none }}{% endif %}</div></div></div>
+  <div class="col-6 col-md-3"><div class="card card-body"><div class="small text-muted">Present at the Day 1 opening</div><div class="fs-3 fw-semibold">{{ attended_now }}</div><a class="small" href="{% url 'attendance' %}?day=1">Attendance list</a></div></div>
+  <div class="col-6 col-md-3"><div class="card card-body"><div class="small text-muted">Investors checked in now</div><div class="fs-3 fw-semibold">{{ investors_now }}</div><div class="small text-muted">{{ per_investor }} meetings each per slot</div></div></div>
+  <div class="col-6 col-md-3"><div class="card card-body"><div class="small text-muted">Status</div>
+    <div class="fs-5 fw-semibold">{% if final %}Finalized {{ final.finalized_at|date:"d M H:i" }}{% else %}Not finalized{% endif %}</div>
+    <div class="small text-muted">{% if draft %}A draft is waiting for review{% elif final %}Startups see this in the lookup{% else %}Startups see “Day 1, slot at about 10 AM”{% endif %}</div></div></div>
+</div>
+
+<div class="card mb-3"><div class="card-body d-flex flex-wrap align-items-center gap-3">
+  <form method="post" {% if final or draft %}data-confirm="Work out a new draft from the latest attendance and investor check-ins? {% if draft %}The current draft is replaced. {% endif %}{% if final %}The final allocation stays in force until you finalize the new draft.{% endif %}"{% endif %}>{% csrf_token %}
+    <input type="hidden" name="op" value="generate">
+    <button class="btn btn-primary btn-lg">{% if final or draft %}Regenerate{% else %}Generate{% endif %} Day 1 Slot Allocation</button>
+  </form>
+  <div class="small text-muted" style="max-width:44rem">Uses the startups marked present at the Day 1 opening ceremony and the investors checked in right now. Startups whose sectors the checked-in investors rank highest (preference 1 counts most, then 2, 3 and Other) are picked first, and each investor's meetings run down as startups are picked, so the morning follows real investor demand. Nothing is shown to startups until you finalize.</div>
+</div></div>
+
+{% if show %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-4 mb-2">
+  <h2 class="h4 mb-0">{% if show.status == 'draft' %}Draft for review{% else %}Final allocation{% endif %} <span class="small text-muted">made {{ show.created_at|date:"d M H:i" }} by {{ show.created_by|default:"–" }}</span></h2>
+  <div class="d-flex gap-2 flex-wrap">
+    <a class="btn btn-outline-secondary" href="?download=csv">Download CSV</a>
+    {% if show.status == 'draft' %}
+      <form method="post" class="d-inline">{% csrf_token %}<input type="hidden" name="op" value="discard"><input type="hidden" name="allocation_id" value="{{ show.pk }}"><button class="btn btn-outline-danger">Discard draft</button></form>
+      <form method="post" class="d-inline d-flex align-items-center gap-2" data-confirm="Finalize: {{ morning|length }} startups in Day 1.1 and {{ evening|length }} in Day 1.2? Startups will see their slot right away.">{% csrf_token %}
+        <input type="hidden" name="op" value="finalize"><input type="hidden" name="allocation_id" value="{{ show.pk }}">
+        {% if final %}<label class="small text-nowrap"><input type="checkbox" name="replace" value="1" class="form-check-input me-1" required>Replace the current final allocation</label>{% endif %}
+        <button class="btn btn-success btn-lg">Confirm &amp; finalize</button></form>
+    {% endif %}
+  </div>
+</div>
+<div class="small text-muted mb-3">{{ show.attendees }} attended · {{ show.investors }} investors checked in · {{ show.meetings_per_investor }} meetings each → seats for {{ show.morning_capacity }} startups at 2 rounds · morning size {{ show.morning_target }}{% if show.summary.stopped == 'no_investor_left' %} · <strong>the morning list stopped early: no checked-in investor had meetings left for the remaining startups' sectors</strong>{% endif %}</div>
+<div class="row g-4">
+  <div class="col-lg-6">
+    <h3 class="h5">Day 1.1 – Morning <span class="badge text-bg-primary">{{ morning|length }}</span></h3>
+    <div class="table-responsive" style="max-height:70vh"><table class="table table-sm align-middle arena-table">
+      <thead><tr><th>#</th><th>Startup</th><th>Sector</th><th>Why</th></tr></thead><tbody>
+      {% for e in morning %}<tr><td class="text-muted">{{ e.rank }}</td><td><div class="fw-semibold">{{ e.startup.name }}</div><div class="small text-muted">{{ e.startup.registration_id }}</div></td><td>{{ e.startup.sector }}</td><td class="small">{{ e.reason }}</td></tr>
+      {% empty %}<tr><td colspan="4" class="text-muted text-center py-3">Nobody in the morning.</td></tr>{% endfor %}
+    </tbody></table></div>
+  </div>
+  <div class="col-lg-6">
+    <h3 class="h5">Day 1.2 – Evening <span class="badge text-bg-secondary">{{ evening|length }}</span></h3>
+    <div class="table-responsive" style="max-height:70vh"><table class="table table-sm align-middle arena-table">
+      <thead><tr><th>Startup</th><th>Sector</th><th>Attended</th><th>Why</th></tr></thead><tbody>
+      {% for e in evening %}<tr><td><div class="fw-semibold">{{ e.startup.name }}</div><div class="small text-muted">{{ e.startup.registration_id }}</div></td><td>{{ e.startup.sector }}</td><td>{% if e.attended %}Yes{% else %}<span class="text-muted">No</span>{% endif %}</td><td class="small">{{ e.reason }}</td></tr>
+      {% empty %}<tr><td colspan="4" class="text-muted text-center py-3">Nobody in the evening.</td></tr>{% endfor %}
+    </tbody></table></div>
+  </div>
+</div>
+{% endif %}
+
+{% if history %}
+<h2 class="h6 mt-4">History</h2>
+<ul class="small text-muted">{% for h in history %}<li>{{ h.get_status_display }} · made {{ h.created_at|date:"d M H:i" }}{% if h.finalized_at %} · finalized {{ h.finalized_at|date:"d M H:i" }} by {{ h.finalized_by }}{% endif %}</li>{% endfor %}</ul>
+{% endif %}
+
+{% if user.is_arena_admin %}
+<div class="row g-3 mt-3">
+  <div class="col-lg-6"><div class="card card-body">
+    <h2 class="h6">Upload the day list</h2>
+    <p class="small text-muted mb-2">A .csv or .xlsx with a <strong>Registration ID</strong> (or <strong>Startup Name</strong>) column and a <strong>Day</strong> column (1 or 2). Every row is checked first; nothing changes unless every row is valid. You can also set the day on a startup's page, or add a Day column to the startup upload.</p>
+    <form method="post" enctype="multipart/form-data" class="d-flex gap-2">{% csrf_token %}<input type="hidden" name="op" value="upload_days">
+      <input type="file" name="file" accept=".csv,.xlsx" class="form-control" required><button class="btn btn-outline-primary">Upload</button></form>
+  </div></div>
+  <div class="col-lg-6"><div class="card card-body">
+    <h2 class="h6">Settings</h2>
+    <form method="post" class="row g-2 align-items-end">{% csrf_token %}<input type="hidden" name="op" value="settings">
+      <div class="col-5"><label class="form-label small">Startups in Day 1.1</label><input type="number" min="1" name="morning_slot_size" value="{{ event.morning_slot_size }}" class="form-control"></div>
+      <div class="col-4"><label class="form-label small">Slot length (min)</label><input type="number" min="1" name="slot_length_minutes" value="{{ event.slot_length_minutes }}" class="form-control"></div>
+      <div class="col-3"><button class="btn btn-outline-dark w-100">Save</button></div>
+    </form>
+  </div></div>
+</div>
+{% endif %}
+{% endblock %}

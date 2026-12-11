@@ -18,6 +18,7 @@ from directory import importers
 from directory.models import Investor, InvestorSectorPreference, Startup
 from events.models import Event, EventDay, EventSlot, Sector, Table
 
+from . import allocation
 from . import services as svc
 from . import startup_qr
 from .forms import DayForm, EventForm, ImportForm, InvestorForm, SectorForm, SlotForm, StaffUserForm, StartupForm
@@ -291,7 +292,7 @@ def import_template(request, kind):
         w.writerow(["Full Name", "Designation", "Organization", "Email", "Phone", "First Sector Preference",
                     "Second Sector Preference", "Third Sector Preference", "Notes"])
     else:
-        w.writerow(["Registration ID", "Startup Name", "Sector", "Contact Name", "Email", "Phone", "Registration Time"]
+        w.writerow(["Registration ID", "Startup Name", "Sector", "Contact Name", "Email", "Phone", "Registration Time", "Day"]
                    + [f"Cofounder {i} {f}" for i in range(1, 5) for f in ("Name", "Email", "Contact")])
     return resp
 
@@ -313,6 +314,10 @@ def startups(request):
         qs = qs.filter(status=request.GET["status"])
     if request.GET.get("rounds") not in (None, ""):
         qs = qs.filter(rounds_completed=request.GET["rounds"])
+    if request.GET.get("day") in ("1", "2"):
+        qs = qs.filter(assigned_day=request.GET["day"])
+    elif request.GET.get("day") == "none":
+        qs = qs.filter(assigned_day__isnull=True)
     page = Paginator(qs, 50).get_page(request.GET.get("page"))
     entries = {e.startup_id: e for e in StartupCheckIn.objects.filter(slot=slot, startup__in=list(page))} if slot else {}
     for s in page:
@@ -346,6 +351,7 @@ def startup_detail(request, pk=None):
             log=ActivityLog.objects.filter(startup=st).select_related("actor")[:50],
             session_statuses=[c for c in MentorshipSession.Status.choices if c[0] != "active"],
             qr_svg=startup_qr.qr_svg_inline(st, request), email_ready=startup_qr.email_configured(),
+            slot_info=allocation.startup_slot(event, st), attendance=st.attendance.all(),
         )
     return render(request, "admin/startup_detail.html", ctx)
 

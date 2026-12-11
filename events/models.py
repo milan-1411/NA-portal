@@ -25,6 +25,14 @@ class Event(models.Model):
     investor_checkin_requires_phone = models.BooleanField(
         default=False, help_text="Investor check-in also asks for the last 4 digits of the investor's phone."
     )
+    # Day 1.1 / Day 1.2 slot allocation and opening ceremony attendance
+    current_day = models.PositiveSmallIntegerField(
+        default=1, help_text="Which event day it is today (1 or 2). Opening ceremony attendance is recorded for this day.")
+    morning_slot_size = models.PositiveIntegerField(
+        default=100, help_text="How many Day 1 startups to place in Day 1.1 (morning).")
+    slot_length_minutes = models.PositiveIntegerField(
+        default=180, help_text="Length of one arena slot. With the meeting length it gives how many meetings "
+                               "each investor can take, which caps the morning list when few investors are in.")
     expected_startups = models.PositiveIntegerField(default=600)
     expected_investors = models.PositiveIntegerField(default=160)
     created_at = models.DateTimeField(auto_now_add=True)

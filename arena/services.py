@@ -15,6 +15,7 @@ from django.utils import timezone
 from directory.models import AGNOSTIC_SECTOR_CODE, MAX_ROUNDS, NORMAL_ROUNDS, Investor, Startup
 from events.models import Event, EventSlot, Table
 
+from .matching import priority_key, round_group
 from .models import (
     ActivityLog,
     InvestorCheckIn,
@@ -694,8 +695,9 @@ def startup_finding(slot, table):
     Returns (checkin, result). result is a dict:
       prefs     [(rank, sector, implicit)] in the investor's order; "Other" is added as an
                 implicit last preference (4 for someone with three choices)
-      waiting   waiting startups in the investor's sectors, sorted by preference (1, 2, 3, then
-                Other) and, inside one preference, by queue position (first come, first served)
+      waiting   waiting startups in the investor's sectors, ROUND first, then preference:
+                Round 0 pref 1, 2, 3, Other, then Round 1 pref 1, 2, 3, Other. Inside one
+                group, by queue position (first come, first served)
       in_arena  startups in the investor's sectors that are at another table in their first round:
                 they can come here next. Sorted by preference, then soonest to finish; each has
                 .session for the timer.
@@ -731,15 +733,21 @@ def startup_finding(slot, table):
     waiting = [e for e in entries if e.status in StartupCheckIn.WAITLIST_STATUSES]  # queue order
     in_session = [e for e in entries if e.status in StartupCheckIn.IN_SESSION_STATUSES and e.session
                   and e.session.status == SS.ACTIVE and e.session.table_id != table.id]
+    for e in entries:
+        e.round_group = round_group(e.startup.rounds_completed)
     result = {
         "prefs": ranked,
         "any_sector": any_sector,
-        # sorted() is stable, so inside one preference the queue order is kept
-        "waiting": sorted([e for e in waiting if matches(e)], key=by_pref),
+        # ROUND before PREFERENCE: Round 0 pref 1, 2, 3, Other, then Round 1 pref 1, 2, 3, Other.
+        # sorted() is stable, so inside one (round, preference) group the queue order is kept.
+        "waiting": sorted([e for e in waiting if matches(e)],
+                          key=lambda e: priority_key(e.startup.rounds_completed, e.pref_rank)),
         # a startup in its first round can still have a second; one in its second round is done after it
         "in_arena": sorted([e for e in in_session if matches(e) and e.startup.rounds_completed == 0],
                            key=lambda e: (by_pref(e), e.session.planned_end)),
-        "others": [] if any_sector else [e for e in waiting if not matches(e)],
+        # outside the investor's sectors: Round 0 first, then Round 1, queue order inside
+        "others": [] if any_sector else sorted([e for e in waiting if not matches(e)],
+                                               key=lambda e: round_group(e.startup.rounds_completed)),
     }
     return ci, result
 

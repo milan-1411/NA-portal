@@ -18,10 +18,32 @@
         <div class="small text-muted">Current status</div>
         <div class="fs-5 fw-semibold">{{ display_status }}</div>
         <div class="small text-muted">{{ startup.rounds_completed }} of 2 rounds completed</div>
+        {% if slot_info %}<div class="small mt-1" title="Information for the startup only. Check-in is allowed at any time."><span class="badge text-bg-light border">Slot: {{ slot_info.label }}</span></div>{% endif %}
       </div>
     </div>
     {% include "partials/startup_team.html" %}
     <hr>
+    <div class="row g-3">
+      {# Option 1: opening ceremony attendance. A separate record; it never checks the startup in. #}
+      <div class="col-md-5">
+        <div class="border rounded p-3 h-100 attendance-box">
+          <div class="small text-uppercase text-muted fw-semibold mb-1">1 · Attendance</div>
+          <div class="small text-muted mb-2">Opening ceremony, Day {{ today }}</div>
+          {% if attendance %}
+            <div class="fs-5 text-success fw-semibold">✓ Present</div>
+            <div class="small text-muted">Marked at {{ attendance.marked_at|time:"H:i" }}</div>
+          {% else %}
+            <form method="post" action="{% url 'desk_mark_attendance' startup.pk %}" hx-post="{% url 'desk_mark_attendance' startup.pk %}" hx-target="#scan-result" hx-disabled-elt="button">{% csrf_token %}
+              <button class="btn btn-outline-primary btn-lg w-100 py-3" id="mark-attendance">Mark attendance</button>
+            </form>
+          {% endif %}
+        </div>
+      </div>
+      {# Option 2: Networking Arena check-in, unchanged. The slot shown above never blocks it. #}
+      <div class="col-md-7">
+        <div class="border rounded p-3 h-100">
+          <div class="small text-uppercase text-muted fw-semibold mb-1">2 · Check-in</div>
+          <div class="small text-muted mb-2">Networking Arena waiting list</div>
     {% if entry %}
       <div class="row text-center">
         <div class="col"><div class="small text-muted">Checked in</div><div class="fs-5">{{ entry.checked_in_at|time:"H:i" }}</div></div>
@@ -35,6 +57,9 @@
     {% else %}
       <div class="alert alert-secondary mb-0">This startup cannot be checked in ({{ startup.get_status_display }}). An admin can restore it if needed.</div>
     {% endif %}
+        </div>
+      </div>
+    </div>
   </div>
 </div>
 {% endif %}

@@ -1,0 +1,37 @@
+{% extends "public/base.html" %}
+{% block title %}Find your slot{% endblock %}
+{% block heading %}<div class="display-6 fw-bold">Find your slot</div>{% endblock %}
+{% block content %}
+{% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+{% if startup %}
+  <div class="card shadow-sm"><div class="card-body p-4 text-center">
+    <div class="text-muted small">Startup</div>
+    <div class="fs-3 fw-semibold mb-3" id="lookup-name">{{ startup.name }}</div>
+    {% if info.day %}<div class="text-muted small">Allocated day</div><div class="fs-4 mb-3" id="lookup-day">Day {{ info.day }}</div>{% endif %}
+    <div class="text-muted small">Allocated slot</div>
+    <div class="display-6 fw-bold" id="lookup-slot">{{ info.label }}</div>
+    {% if info.note %}<div class="alert alert-light border mt-3 mb-0">{{ info.note }}</div>{% endif %}
+    {% if info.final %}<p class="small text-muted mt-3 mb-0">This is the time we recommend you report to the Networking Arena.</p>{% endif %}
+  </div></div>
+  <a class="btn btn-link w-100 mt-2" href="{% url 'slot_lookup' %}">Look up another startup</a>
+{% elif event %}
+<form method="post" class="card shadow-sm"><div class="card-body p-4">{% csrf_token %}
+  {% if choices %}
+    <input type="hidden" name="name" value="{{ name }}">
+    <p class="fs-5 mb-2">{% if choose_reason == 'same_name' %}More than one startup is registered as “{{ name }}”. Please choose yours:{% else %}Please choose your startup:{% endif %}</p>
+    <div class="list-group mb-3">
+      {% for s in choices %}
+        <button name="startup" value="{{ s.pk }}" class="list-group-item list-group-item-action py-3 text-start">
+          <div class="fw-semibold">{{ s.name }}</div><div class="small text-muted">{{ s.sector }}</div>
+        </button>
+      {% endfor %}
+    </div>
+    <a class="btn btn-link w-100" href="{% url 'slot_lookup' %}">None of these — start again</a>
+  {% else %}
+    <label class="form-label fs-5" for="name">Your startup's name</label>
+    <input id="name" name="name" value="{{ name }}" class="form-control form-control-lg mb-4" required minlength="2" autofocus>
+    <button class="btn btn-primary btn-lg w-100">Show my slot</button>
+  {% endif %}
+</div></form>
+{% endif %}
+{% endblock %}

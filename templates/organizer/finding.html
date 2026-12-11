@@ -2,7 +2,7 @@
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
   <div><h1 class="h3 mb-0">Startup Finding</h1>
-    <div class="text-muted">Waiting startups in the investor's sectors first (no round, then one round), then matching startups at other tables with time left, then everyone else waiting. You decide whom to call.</div></div>
+    <div class="text-muted">Waiting startups in the investor's sectors first: every Round 0 startup (preference 1, 2, 3, Other) before any Round 1 startup, then matching startups at other tables with time left, then everyone else waiting. You decide whom to call.</div></div>
   <form method="get" class="d-flex gap-2 align-items-center">
     {% for t in my_tables %}<a class="btn btn-outline-dark {% if table_no == t.number|stringformat:'s' %}active{% endif %}" href="?table={{ t.number }}">T{{ t.number }}</a>{% endfor %}
     {% if user.is_arena_admin %}<input name="table" value="{{ table_no }}" class="form-control form-control-lg" placeholder="Table no." style="width:8rem" inputmode="numeric" autofocus>

@@ -1,0 +1,50 @@
+{% extends "base.html" %}{% block title %}Initial table allocation{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <div>
+    <h1 class="h3 mb-0">Initial table allocation</h1>
+    <div class="text-muted">One click proposes the best waiting startup for every free table, using each investor's sector preferences. You review it, guide the startups to their tables, then confirm.</div>
+  </div>
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-6 col-md-3"><div class="card card-body"><div class="small text-muted">Free tables now</div><div class="fs-3 fw-semibold">{{ free_tables }}</div><div class="small text-muted">investor checked in, no meeting running</div></div></div>
+  <div class="col-6 col-md-3"><div class="card card-body"><div class="small text-muted">Startups waiting</div><div class="fs-3 fw-semibold">{{ waiting }}</div></div></div>
+</div>
+<div class="card mb-3"><div class="card-body d-flex flex-wrap align-items-center gap-3">
+  <form method="post" {% if draft %}data-confirm="Replace the current proposal with a fresh one from live data?"{% endif %}>{% csrf_token %}
+    <input type="hidden" name="op" value="generate">
+    <button class="btn btn-primary btn-lg">Generate Initial Table Allocation</button>
+  </form>
+  <div class="small text-muted" style="max-width:46rem">Only tables with a checked-in investor and no running meeting get a startup, so 25 free tables give 25 matches. The whole arena is solved at once: every Round 0 startup is placed before any Round 1 startup, and inside a round the investor's preference 1 before 2, 3 and Other; first come, first served breaks ties. A startup never gets an investor it already met. Nothing changes until you confirm.</div>
+</div></div>
+
+{% if show %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-4 mb-2">
+  <h2 class="h4 mb-0">{% if show.status == 'draft' %}Proposal for review{% else %}Last confirmed allocation{% endif %} <span class="small text-muted">{{ show.created_at|date:"H:i" }} · {{ show.tables_available }} free tables · {{ show.startups_waiting }} waiting</span></h2>
+  <div class="d-flex gap-2 flex-wrap">
+    <a class="btn btn-outline-secondary" href="?print=1" target="_blank">Print for the waiting area</a>
+    {% if show.status == 'draft' %}
+      <form method="post">{% csrf_token %}<input type="hidden" name="op" value="discard"><input type="hidden" name="allocation_id" value="{{ show.pk }}"><button class="btn btn-outline-danger">Discard</button></form>
+      {% if mine_count %}
+      <form method="post" data-confirm="Start {{ mine_count }} meeting(s) now? Timers start at once. A no-show can be cancelled from Arena Status; the startup keeps its queue place and no round is counted.">{% csrf_token %}<input type="hidden" name="op" value="confirm"><input type="hidden" name="allocation_id" value="{{ show.pk }}">
+        <button class="btn btn-success btn-lg">Confirm &amp; start {% if user.is_arena_admin %}all {{ mine_count }}{% else %}my {{ mine_count }}{% endif %} meeting{{ mine_count|pluralize }}</button></form>
+      {% endif %}
+    {% endif %}
+  </div>
+</div>
+{% if show.status == 'draft' and others_count %}<div class="alert alert-light border small py-2">You can confirm your own tables. {{ others_count }} row(s) are other organizers' tables; they, or an admin, confirm those from this same proposal.</div>{% endif %}
+<div class="table-responsive"><table class="table align-middle arena-table">
+<thead><tr><th>Table</th><th>Investor</th><th>Suggested startup</th><th>Match</th><th>Queue #</th><th>Status</th></tr></thead><tbody>
+{% for it in items %}
+<tr class="{% if not it.mine and show.status == 'draft' %}text-muted{% endif %}">
+  <td class="fw-bold fs-5">{{ it.table.number }}</td>
+  <td><div class="fw-semibold">{{ it.investor.full_name }}</div><div class="small text-muted">{{ it.investor.organization }}</div></td>
+  <td><div class="fw-semibold">{{ it.startup.name }}</div><div class="small text-muted">{{ it.startup.registration_id }} · {{ it.startup.sector }}</div></td>
+  <td>Round {{ it.rounds_completed }} · {% if it.pref_rank %}<span class="badge pref-badge">{% if it.pref_rank == 4 %}Other{% else %}Pref {{ it.pref_rank }}{% endif %}</span>{% else %}<span class="badge text-bg-warning">outside preferences</span>{% endif %}</td>
+  <td>{{ it.queue_position|default:"–" }}</td>
+  <td>{% if it.status == 'started' %}<span class="badge text-bg-success">Started</span>{% elif it.status == 'skipped' %}<span class="badge text-bg-secondary">Skipped</span><div class="small text-muted">{{ it.note }}</div>{% else %}<span class="badge text-bg-light border">Proposed</span>{% if not it.mine %}<div class="small">another organizer's table</div>{% endif %}{% endif %}</td>
+</tr>
+{% empty %}<tr><td colspan="6" class="text-muted text-center py-4">No matches.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endif %}
+{% endblock %}

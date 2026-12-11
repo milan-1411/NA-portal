@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import api, views_admin as a, views_desk as d, views_organizer as o
+from . import api, views_admin as a, views_alloc as al, views_desk as d, views_organizer as o
 
 urlpatterns = [
     # Organizer Portal
@@ -15,6 +15,14 @@ urlpatterns = [
     path("o/_waitlist/", o.waitlist_partial, name="org_waitlist_partial"),
     path("o/find/", o.finding_page, name="org_finding"),
     path("o/_find/", o.finding_partial, name="org_finding_partial"),
+    path("o/slot-allocation/", al.slot_allocation, name="slot_allocation"),
+    path("o/table-allocation/", al.table_allocation, name="table_allocation"),
+    # Opening ceremony attendance (separate from arena check-in)
+    path("d/attendance/<int:startup_id>/", al.mark_attendance, name="desk_mark_attendance"),
+    path("attendance/", al.attendance_page, name="attendance"),
+    # Public startup slot lookup (one common QR code)
+    path("slot/", al.slot_lookup, name="slot_lookup"),
+    path("a/slot-lookup-qr/", al.slot_lookup_qr, name="admin_slot_lookup_qr"),
     # Registration & Waiting Area
     path("d/", d.checkin_page, name="desk_checkin"),
     path("d/_search/", d.startup_search, name="desk_search"),

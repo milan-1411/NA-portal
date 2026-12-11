@@ -40,6 +40,15 @@
               <li><a class="dropdown-item" href="{% url 'admin_import' 'startups' %}">Upload startups</a></li>
             </ul>
           </li>
+          <li class="nav-item dropdown">
+            <a class="nav-link dropdown-toggle {% if section == 'slot_alloc' or section == 'table_alloc' or section == 'attendance' %}active{% endif %}" href="#" data-bs-toggle="dropdown">Allocation</a>
+            <ul class="dropdown-menu">
+              <li><a class="dropdown-item" href="{% url 'attendance' %}">Opening attendance</a></li>
+              <li><a class="dropdown-item" href="{% url 'slot_allocation' %}">Day 1 slot allocation</a></li>
+              <li><a class="dropdown-item" href="{% url 'admin_slot_lookup_qr' %}">Startup slot lookup QR</a></li>
+              <li><a class="dropdown-item" href="{% url 'table_allocation' %}">Initial table allocation</a></li>
+            </ul>
+          </li>
           <li class="nav-item"><a class="nav-link {% if section == 'sessions' %}active{% endif %}" href="{% url 'admin_sessions' %}">Sessions</a></li>
           <li class="nav-item"><a class="nav-link {% if section == 'staff' %}active{% endif %}" href="{% url 'admin_staff' %}">Accounts</a></li>
           <li class="nav-item"><a class="nav-link {% if section == 'activity' %}active{% endif %}" href="{% url 'admin_activity' %}">Activity</a></li>
@@ -55,9 +64,13 @@
           <li class="nav-item"><a class="nav-link {% if section == 'arena' %}active{% endif %}" href="{% url 'org_arena' %}">Arena Status</a></li>
           <li class="nav-item"><a class="nav-link {% if section == 'waitlist' %}active{% endif %}" href="{% url 'org_waitlist' %}">Waitlist</a></li>
           <li class="nav-item"><a class="nav-link {% if section == 'finding' %}active{% endif %}" href="{% url 'org_finding' %}">Startup Finding</a></li>
+          <li class="nav-item"><a class="nav-link {% if section == 'table_alloc' %}active{% endif %}" href="{% url 'table_allocation' %}">Table Allocation</a></li>
+          <li class="nav-item"><a class="nav-link {% if section == 'slot_alloc' %}active{% endif %}" href="{% url 'slot_allocation' %}">Day 1 Slots</a></li>
+          <li class="nav-item"><a class="nav-link {% if section == 'attendance' %}active{% endif %}" href="{% url 'attendance' %}">Attendance</a></li>
         {% elif user.role == 'desk' %}
           <li class="nav-item"><a class="nav-link {% if section == 'checkin' %}active{% endif %}" href="{% url 'desk_checkin' %}">Scan &amp; check in</a></li>
           <li class="nav-item"><a class="nav-link {% if section == 'queue' %}active{% endif %}" href="{% url 'desk_queue' %}">Waiting list</a></li>
+          <li class="nav-item"><a class="nav-link {% if section == 'attendance' %}active{% endif %}" href="{% url 'attendance' %}">Opening attendance</a></li>
         {% endif %}
       </ul>
       <span class="slot-pill me-3" title="Live updates">

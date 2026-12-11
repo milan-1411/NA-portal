@@ -1,0 +1,7 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Table allocation</title>
+<style>body{font-family:system-ui,sans-serif;padding:24px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #999;padding:8px;font-size:18px;text-align:left}th{background:#eee}@media print{.np{display:none}}</style></head>
+<body><p class="np"><button onclick="window.print()">Print</button></p>
+<h1>{{ event.name }} · Table allocation {{ run.created_at|date:"H:i" }}</h1>
+<table><thead><tr><th>Table</th><th>Investor</th><th>Startup</th></tr></thead><tbody>
+{% for it in items %}<tr><td><b>{{ it.table.number }}</b></td><td>{{ it.investor.full_name }}</td><td>{{ it.startup.name }} ({{ it.startup.registration_id }}){% if it.status == 'skipped' %} — skipped{% endif %}</td></tr>{% endfor %}
+</tbody></table></body></html>

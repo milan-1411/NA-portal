@@ -208,6 +208,9 @@ class ActivityLog(models.Model):
         CHECKIN_CORRECTED = "checkin_corrected", "Check-in corrected"
         QR_EMAILED = "qr_emailed", "Startup QR emailed"
         ACCOUNT = "account", "Staff account change"
+        ATTENDANCE = "attendance", "Opening ceremony attendance"
+        SLOT_ALLOCATION = "slot_allocation", "Day slot allocation"
+        TABLE_ALLOCATION = "table_allocation", "Initial table allocation"
 
     event = models.ForeignKey("events.Event", on_delete=models.CASCADE, related_name="activity")
     slot = models.ForeignKey("events.EventSlot", null=True, blank=True, on_delete=models.SET_NULL)
@@ -224,3 +227,139 @@ class ActivityLog(models.Model):
     class Meta:
         ordering = ["-created_at"]
         indexes = [models.Index(fields=["event", "action", "created_at"])]
+
+
+# --------------------------------------------------------------------------- opening ceremony attendance
+
+
+class OpeningAttendance(models.Model):
+    """A startup marked present at the opening ceremony of an event day.
+
+    Kept apart from StartupCheckIn on purpose: attendance never puts a startup on the waiting list,
+    and checking in at the arena never marks attendance.
+    """
+
+    event = models.ForeignKey("events.Event", on_delete=models.CASCADE, related_name="attendance")
+    startup = models.ForeignKey("directory.Startup", on_delete=models.CASCADE, related_name="attendance")
+    day = models.PositiveSmallIntegerField()
+    marked_at = models.DateTimeField(default=timezone.now)
+    marked_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                  related_name="+")
+
+    class Meta:
+        ordering = ["marked_at"]
+        constraints = [models.UniqueConstraint(fields=["startup", "day"], name="one_attendance_per_startup_per_day")]
+        indexes = [models.Index(fields=["event", "day"], name="attendance_event_day_idx")]
+
+
+# --------------------------------------------------------------------------- Day 1.1 / Day 1.2 allocation
+
+
+class SlotAllocation(models.Model):
+    """One run of the Day N morning/evening split. A draft is reviewed, then finalized once.
+
+    At most one draft and one final exist per day; finalizing a new draft supersedes the old final.
+    The startup-facing lookup reads only the final one.
+    """
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft (not visible to startups)"
+        FINAL = "final", "Final"
+        SUPERSEDED = "superseded", "Replaced"
+
+    event = models.ForeignKey("events.Event", on_delete=models.CASCADE, related_name="slot_allocations")
+    day = models.PositiveSmallIntegerField(default=1)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT)
+    morning_target = models.PositiveIntegerField(help_text="Morning size asked for (event setting).")
+    morning_capacity = models.PositiveIntegerField(help_text="Seats the checked-in investors can serve.")
+    attendees = models.PositiveIntegerField(default=0)
+    investors = models.PositiveIntegerField(default=0)
+    meetings_per_investor = models.PositiveIntegerField(default=0)
+    summary = models.JSONField(default=dict, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now)
+    finalized_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                     related_name="+")
+    finalized_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["event", "day"], condition=Q(status="final"), name="one_final_allocation_per_day"),
+            models.UniqueConstraint(fields=["event", "day"], condition=Q(status="draft"), name="one_draft_allocation_per_day"),
+        ]
+
+
+class SlotAllocationEntry(models.Model):
+    class Slot(models.TextChoices):
+        MORNING = "morning", "Morning"
+        EVENING = "evening", "Evening"
+
+    allocation = models.ForeignKey(SlotAllocation, on_delete=models.CASCADE, related_name="entries")
+    startup = models.ForeignKey("directory.Startup", on_delete=models.CASCADE, related_name="slot_entries")
+    slot = models.CharField(max_length=10, choices=Slot.choices)
+    attended = models.BooleanField(default=False)
+    rank = models.PositiveIntegerField(null=True, blank=True, help_text="Pick order for the morning list.")
+    score = models.FloatField(default=0)
+    reason = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["slot", "rank", "startup__name"]
+        constraints = [models.UniqueConstraint(fields=["allocation", "startup"], name="one_entry_per_startup_per_allocation")]
+
+
+# --------------------------------------------------------------------------- initial table allocation
+
+
+class TableAllocation(models.Model):
+    """A proposed set of startup-to-table matches for the current session, reviewed before it starts.
+
+    Confirming a row starts that table's meeting through the normal start-session rules, so every
+    existing guard (one active meeting per startup, table and investor; never the same investor twice)
+    still applies.
+    """
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Waiting for confirmation"
+        CONFIRMED = "confirmed", "Confirmed"
+        DISCARDED = "discarded", "Discarded"
+
+    slot = models.ForeignKey("events.EventSlot", on_delete=models.CASCADE, related_name="table_allocations")
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT)
+    tables_available = models.PositiveIntegerField(default=0)
+    startups_waiting = models.PositiveIntegerField(default=0)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now)
+    closed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["slot"], condition=Q(status="draft"), name="one_draft_table_allocation_per_slot"),
+        ]
+
+
+class TableAllocationItem(models.Model):
+    class Status(models.TextChoices):
+        PROPOSED = "proposed", "Proposed"
+        STARTED = "started", "Started"
+        SKIPPED = "skipped", "Skipped"
+
+    allocation = models.ForeignKey(TableAllocation, on_delete=models.CASCADE, related_name="items")
+    table = models.ForeignKey("events.Table", on_delete=models.CASCADE, related_name="+")
+    investor = models.ForeignKey("directory.Investor", on_delete=models.CASCADE, related_name="+")
+    startup = models.ForeignKey("directory.Startup", on_delete=models.CASCADE, related_name="+")
+    pref_rank = models.PositiveSmallIntegerField(null=True, blank=True, help_text="Empty = outside the investor's sectors.")
+    rounds_completed = models.PositiveSmallIntegerField(default=0)
+    queue_position = models.PositiveIntegerField(null=True, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PROPOSED)
+    session = models.ForeignKey(MentorshipSession, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    note = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["table__number"]
+        constraints = [
+            models.UniqueConstraint(fields=["allocation", "table"], name="one_item_per_table_per_allocation"),
+            models.UniqueConstraint(fields=["allocation", "startup"], name="one_item_per_startup_per_allocation"),
+            models.UniqueConstraint(fields=["allocation", "investor"], name="one_item_per_investor_per_allocation"),
+        ]

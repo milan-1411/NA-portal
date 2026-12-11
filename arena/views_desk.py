@@ -32,9 +32,17 @@ def _result_ctx(slot, startup, message=None, level=None):
     position = None
     if entry and entry.status == StartupCheckIn.Status.WAITING:
         position = next((e.position for e in svc.waitlist(slot) if e.pk == entry.pk), None)
-    return {"slot": slot, "startup": startup, "entry": entry, "position": position,
-            "message": message, "level": level,
-            "display_status": svc.startup_display_status(startup, entry) if startup else None}
+    ctx = {"slot": slot, "startup": startup, "entry": entry, "position": position,
+           "message": message, "level": level,
+           "display_status": svc.startup_display_status(startup, entry) if startup else None}
+    if startup:
+        from . import allocation
+        event = startup.event
+        # Opening ceremony attendance is a separate record, and the slot is information only:
+        # neither one is checked by the check-in button.
+        ctx.update(today=event.current_day, attendance=allocation.attendance_for(event, startup),
+                   slot_info=allocation.startup_slot(event, startup))
+    return ctx
 
 
 @desk_required

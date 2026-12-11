@@ -81,7 +81,7 @@ class InvestorForm(BootstrapMixin, forms.ModelForm):
 class StartupForm(BootstrapMixin, forms.ModelForm):
     class Meta:
         model = Startup
-        fields = ["registration_id", "name", "sector", "contact_name", "email", "phone", "registered_at"]
+        fields = ["registration_id", "name", "sector", "assigned_day", "contact_name", "email", "phone", "registered_at"]
         widgets = {"registered_at": forms.DateTimeInput(attrs={"type": "datetime-local"})}
 
     cofounders_text = forms.CharField(

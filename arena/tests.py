@@ -249,11 +249,11 @@ class RulesTests(ArenaFixture, TestCase):
         self.assertEqual(ci.investor, self.inv[0])
         self.assertEqual([sec for _, sec, _ in found["prefs"]], [self.fin, self.ai, self.mkt])  # no "Other" sector in this fixture
         names = lambda key: [e.startup.name for e in found[key]]
-        # investor's sectors only; preference 1 (fintech) first, then 2 (ai), 3 (mkt);
-        # queue order inside one preference: S5 checked in first but came back from Round 1 later
-        self.assertEqual(names("waiting"), ["S1", "S5", "S2", "S3"])
-        self.assertEqual([e.pref_rank for e in found["waiting"]], [1, 1, 2, 3])
-        self.assertEqual(found["waiting"][1].previous_investor, self.inv[1])
+        # investor's sectors only; ROUND before preference: every Round 0 startup (pref 1 fintech,
+        # 2 ai, 3 mkt) before S5, which has had one round
+        self.assertEqual(names("waiting"), ["S1", "S2", "S3", "S5"])
+        self.assertEqual([e.pref_rank for e in found["waiting"]], [1, 2, 3, 1])
+        self.assertEqual(found["waiting"][3].previous_investor, self.inv[1])
         self.assertEqual(names("in_arena"), ["S7"])  # at table 3 in its first round, with a timer
         self.assertEqual(found["in_arena"][0].session.table, self.tables[2])
         self.assertEqual(names("others"), ["S4"])  # outside the sectors: last resort

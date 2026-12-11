@@ -46,6 +46,7 @@ STARTUP_COLUMNS = {
     "email": ["email", "email address", "contact email"],
     "phone": ["phone", "mobile", "contact number"],
     "registered_at": ["registration time", "registered at", "registration date", "date created", "timestamp"],
+    "assigned_day": ["day", "assigned day", "allocated day", "event day", "allotted day"],
 }
 # Export columns that are internal to the registration site and not useful at the event.
 STARTUP_IGNORE = {"user", "date updated", "registration mail status", "cofounders"}
@@ -244,6 +245,12 @@ def import_startups(event, uploaded, skip_invalid=False):
         except ValueError as e:
             errs.append(str(e))
             reg_at = None
+        try:
+            from arena.allocation import parse_day
+            day = parse_day(v["assigned_day"])
+        except ValueError as e:
+            errs.append(str(e))
+            day = None
         if reg.lower() in seen:
             errs.append("duplicate registration ID in this file")
         seen.add(reg.lower())
@@ -260,14 +267,15 @@ def import_startups(event, uploaded, skip_invalid=False):
             phone = phone[:-2]
         cofounders, cf_cols = _cofounders(row)
         parsed.append((reg, name, sector, str(v["contact_name"]).strip(), str(v["email"]).strip(),
-                       phone, reg_at, cofounders, _extras(row, STARTUP_COLUMNS, STARTUP_IGNORE | cf_cols)))
+                       phone, reg_at, day, cofounders, _extras(row, STARTUP_COLUMNS, STARTUP_IGNORE | cf_cols)))
     if res.errors and not skip_invalid:
         return res
     res.skipped = len(res.errors)
     with transaction.atomic():
-        for reg, name, sector, contact, email, phone, reg_at, cofounders, extra in parsed:
+        for reg, name, sector, contact, email, phone, reg_at, day, cofounders, extra in parsed:
             obj = Startup.objects.filter(event=event, registration_id__iexact=reg).first()
-            fields = dict(name=name, sector=sector, contact_name=contact, email=email, phone=phone, registered_at=reg_at)
+            fields = dict(name=name, sector=sector, contact_name=contact, email=email, phone=phone, registered_at=reg_at,
+                          assigned_day=day)
             if obj:
                 _set_if_given(obj, fields)
                 obj.extra = {k: val for k, val in {**obj.extra, **extra}.items() if not COFOUNDER_COL.match(k)}
